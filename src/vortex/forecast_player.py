@@ -1,0 +1,232 @@
+# Copyright (C) 2026 Enrico Pozzi - GNU GPLv3
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+
+
+import os
+import tkinter as tk
+from tkinter import ttk, messagebox
+import cfgrib
+
+import xarray as xr
+
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+
+from .mappa_utils import aggiungi_citta_riferimento
+from .layer_manager import LayerManagerPanel
+from .time_controls import TimeControlPanel
+
+class ForecastPlayerFrame(ttk.Frame):
+    """
+    Modulo principale di Vortex Analyzer con interfaccia a layer stile GIS
+    e canvas Cartopy integrato.
+    """
+    def __init__(self, parent, grib_files=None):
+        super().__init__(parent)
+        self.parent = parent
+        self.grib_files = grib_files or []
+        self.datasets = []
+        self.current_time_idx = 0
+
+        self._setup_menu()
+        self._build_layout()
+
+        if self.grib_files:
+            self.load_grib_file(self.grib_files[0])
+
+    def _setup_menu(self):
+        """Crea il menu orizzontale superiore della finestra Vortex."""
+        menubar = tk.Menu(self.parent)
+
+        file_menu = tk.Menu(menubar, tearoff=0)
+        file_menu.add_command(label="Apri GRIB2...", command=self._menu_apri_file)
+        file_menu.add_separator()
+        file_menu.add_command(label="Chiudi", command=self.parent.destroy)
+        menubar.add_cascade(label="File", menu=file_menu)
+
+        layer_menu = tk.Menu(menubar, tearoff=0)
+        layer_menu.add_command(label="Ricarica Layer", command=self._refresh_layers)
+        layer_menu.add_command(label="Pulisci Mappa", command=self._clear_map)
+        menubar.add_cascade(label="Layer", menu=layer_menu)
+
+        climate_menu = tk.Menu(menubar, tearoff=0)
+        climate_menu.add_command(label="📊 Climatologie Medie", command=self._open_climatology_tool)
+        climate_menu.add_command(label="📈 Serie Storiche / Anomalie", command=self._open_anomaly_tool)
+        menubar.add_cascade(label="Analisi Climatica", menu=climate_menu)
+
+        self.parent.config(menu=menubar)
+
+    def _build_layout(self):
+        """Ripartisce lo spazio tra Pannello Layer e Canvas Cartopy."""
+        self.paned = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
+        self.paned.pack(fill=tk.BOTH, expand=True)
+
+        # Pannello Sinistro: Gestore Layer GIS
+        self.layer_panel = LayerManagerPanel(self.paned, on_var_change=self.on_layer_selected)
+        self.paned.add(self.layer_panel, weight=1)
+
+        # Container Destro: Mappa Cartopy + Barra Temporale
+        right_container = ttk.Frame(self.paned)
+        self.paned.add(right_container, weight=4)
+
+        # Area Mappa (Cartopy Matplotlib Canvas)
+        self.map_frame = ttk.Frame(right_container)
+        self.map_frame.pack(fill=tk.BOTH, expand=True)
+
+        self.fig, self.ax = plt.subplots(subplot_kw={'projection': ccrs.PlateCarree()})
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.map_frame)
+        self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+        # Barra di controllo temporale in basso
+        self.time_panel = TimeControlPanel(right_container, on_step_change=self.on_time_step_change)
+        self.time_panel.pack(fill=tk.X, side=tk.BOTTOM)
+
+    def load_grib_file(self, filepath):
+        """Caricamento istantaneo e mirato del GRIB2 senza scansioni pesanti."""
+        try:
+            print(f"[VORTEX] Apertura istantanea GRIB2: {filepath}")
+
+            # Apriamo direttamente la superficie o il livello principale noto (es. heightAboveGround o surface)
+            # Questo evita a cfgrib di fare il parsing di tutto l'archivio multi-livello.
+            self.current_ds = xr.open_dataset(
+                filepath,
+                engine='cfgrib',
+                backend_kwargs={'filter_by_keys': {'typeOfLevel': 'heightAboveGround', 'level': 2}}
+            )
+
+            # Mettiamo il dataset in una lista per compatibilità con il Layer Manager
+            self.datasets = [self.current_ds]
+
+            self.layer_panel.update_variables(self.datasets)
+            self.time_panel.set_max_steps(self._get_time_steps_count())
+            self.plot_current_data()
+
+        except Exception as e:
+            print(f"[VORTEX] Tentativo fallback su typeOfLevel=surface: {e}")
+            try:
+                # Secondo tentativo mirato su surface (pressione/precipitazioni)
+                self.current_ds = xr.open_dataset(
+                    filepath,
+                    engine='cfgrib',
+                    backend_kwargs={'filter_by_keys': {'typeOfLevel': 'surface'}}
+                )
+                self.datasets = [self.current_ds]
+                self.layer_panel.update_variables(self.datasets)
+                self.time_panel.set_max_steps(self._get_time_steps_count())
+                self.plot_current_data()
+            except Exception as ex:
+                print(f"[VORTEX ERRORE] Impossibile aprire il file GRIB2: {ex}")
+
+    def _get_time_steps_count(self):
+        for ds in self.datasets:
+            if 'time' in ds.dims:
+                return ds.dims['time']
+        return 1
+
+    def on_layer_selected(self):
+        """Ridisegna la mappa al cambio di layer o opzioni."""
+        self.plot_current_data()
+
+    def on_time_step_change(self, step_idx):
+        """Aggiorna lo step temporale corrente e ridisegna."""
+        self.current_time_idx = step_idx
+        self.plot_current_data()
+
+    def plot_current_data(self):
+        """Esegue il rendering Cartopy ripulendo qualsiasi dimensione verticale in eccesso."""
+        if not self.datasets:
+            return
+
+        var_name = self.layer_panel.get_selected_variable()
+        if not var_name:
+            return
+
+        target_ds = None
+        for ds in self.datasets:
+            if var_name in ds.data_vars:
+                target_ds = ds
+                break
+
+        if target_ds is None:
+            return
+
+        self.ax.clear()
+
+        try:
+            da = target_ds[var_name]
+
+            # 1. Selezione del tempo
+            if 'time' in da.dims:
+                if self.current_time_idx < da.shape[da.dims.index('time')]:
+                    da_slice = da.isel(time=self.current_time_idx)
+                else:
+                    da_slice = da.isel(time=0)
+            else:
+                da_slice = da
+
+            # 2. Taglio forzato di TUTTE le dimensioni non spaziali (es. livelli, isobaricInhPa, heightAboveGround, lev)
+            for dim in list(da_slice.dims):
+                if dim not in ['latitude', 'lat', 'longitude', 'lon']:
+                    try:
+                        da_slice = da_slice.isel({dim: 0})
+                    except Exception:
+                        pass
+
+            da_slice = da_slice.squeeze()
+
+            if da_slice.ndim == 2:
+                lons = da_slice.longitude if 'longitude' in da_slice.coords else da_slice.lon
+                lats = da_slice.latitude if 'latitude' in da_slice.coords else da_slice.lat
+
+                lon_min, lon_max = float(lons.min()), float(lons.max())
+                lat_min, lat_max = float(lats.min()), float(lats.max())
+                self.ax.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
+
+                self.ax.pcolormesh(lons, lats, da_slice, transform=ccrs.PlateCarree(), cmap='jet', alpha=0.7, shading='auto')
+
+                self.ax.coastlines(resolution='10m', color='black', linewidth=0.8)
+                self.ax.add_feature(cfeature.BORDERS, linestyle='--', alpha=0.5)
+
+                if self.layer_panel.var_grid.get():
+                    self.ax.gridlines(draw_labels=True, linestyle=':', alpha=0.6)
+
+                if self.layer_panel.var_cities.get():
+                    aggiungi_citta_riferimento(self.ax)
+            else:
+                print(f"[VORTEX AVVISO] La variabile {var_name} ha dimensioni finali non 2D: {da_slice.shape}")
+        except Exception as e:
+            print(f"[VORTEX PLOT ERRORE] {e}")
+
+        self.canvas.draw()
+        print(f"[VORTEX] Mappa renderizzata per '{var_name}' (Step {self.current_time_idx}).")
+
+    def _menu_apri_file(self):
+        pass
+
+    def _refresh_layers(self):
+        self.plot_current_data()
+
+    def _clear_map(self):
+        self.ax.clear()
+        self.canvas.draw()
+
+    def _open_climatology_tool(self):
+        messagebox.showinfo("Tool Climatico", "Modulo Climatologie in fase di sviluppo.")
+
+    def _open_anomaly_tool(self):
+        messagebox.showinfo("Tool Climatico", "Modulo Analisi Anomalie in fase di sviluppo.")

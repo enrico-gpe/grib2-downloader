@@ -119,6 +119,8 @@ class GRIB2DownloaderGUI:
             self.last_downloaded_file = ultimo
             self.btn_grads.config(state=tk.NORMAL)
             self.btn_xygrib.config(state=tk.NORMAL)
+            # aggiunta controllo file esistente pernuovo modulo VORTEX
+            self.btn_vortex.config(state=tk.NORMAL)
             print(f"[DEBUG] Trovato file esistente all'avvio: {ultimo}")
         except Exception:
             pass
@@ -277,6 +279,7 @@ class GRIB2DownloaderGUI:
         )
         lbl_action.pack(fill=tk.X, pady=4)
 
+        #Pulsante download grib2 data
         self.btn_download = ttk.Button(
             lbl_action,
             text="⚡ AVVIA DOWNLOAD GRIB2",
@@ -284,6 +287,7 @@ class GRIB2DownloaderGUI:
         )
         self.btn_download.pack(fill=tk.X, pady=3)
 
+        #pulsante apri in GRADS
         self.btn_grads = ttk.Button(
             lbl_action,
             text="📊 VISUALIZZA IN GRADS",
@@ -292,6 +296,16 @@ class GRIB2DownloaderGUI:
         )
         self.btn_grads.pack(fill=tk.X, pady=3)
 
+        # --- IL NUOVO PULSANTE VORTEX ANALYZER ---
+        self.btn_vortex = ttk.Button(
+            lbl_action,
+            text="🌀 APRI IN VORTEX ANALYZER",
+            command=self.apri_in_vortex,
+            state=tk.DISABLED,
+        )
+        self.btn_vortex.pack(fill=tk.X, pady=3)
+
+        # Pulsante apri in XYGRIB
         self.btn_xygrib = ttk.Button(
             lbl_action,
             text="🌍 APRI IN XYGRIB",
@@ -719,6 +733,8 @@ class GRIB2DownloaderGUI:
                 self.last_downloaded_file = out_path
                 self.root.after(0, lambda: self.btn_grads.config(state=tk.NORMAL))
                 self.root.after(0, lambda: self.btn_xygrib.config(state=tk.NORMAL))
+                #abilitazione bottone a fine download per VORTEX
+                self.root.after(0, lambda: self.btn_vortex.config(state=tk.NORMAL))
                 print(f"[DEBUG] Download completato e salvato in {out_path} ({size_mb:.2f} MB)")
 
                 if missing_steps:
@@ -762,6 +778,42 @@ class GRIB2DownloaderGUI:
             ))
         finally:
             self.root.after(0, lambda: self.btn_download.config(state=tk.NORMAL))
+
+    #Nuovo modulo per aprire VORTEX
+    def apri_in_vortex(self):
+        """
+        Apre il visualizzatore scientifico Vortex in una finestra indipendente (Toplevel).
+        Le dipendenze pesanti (Cartopy/Xarray) vengono caricate qui al volo solo al click.
+        """
+        if not self.last_downloaded_file or not os.path.exists(self.last_downloaded_file):
+            messagebox.showerror(
+                "Errore File", "Nessun file GRIB2 disponibile da visualizzare in Vortex."
+            )
+            return
+
+        try:
+            print(f"[DEBUG] Avvio Vortex Analyzer per: {self.last_downloaded_file}")
+            self.lbl_status.config(text="Apertura Vortex Analyzer in corso...", foreground="blue")
+            self.root.update_idletasks()
+
+            # <-- IMPORT LOCALE (Lazy Loading): Cartopy si carica solo ora!
+            from src.vortex.forecast_player import ForecastPlayerFrame
+
+            vortex_win = tk.Toplevel(self.root)
+            vortex_win.title(f"Vortex Analyzer - {os.path.basename(self.last_downloaded_file)}")
+            vortex_win.geometry("1100x750")
+
+            grib_files = [self.last_downloaded_file]
+
+            player = ForecastPlayerFrame(vortex_win, grib_files)
+            player.pack(fill=tk.BOTH, expand=True)
+
+            self.lbl_status.config(text="Vortex Analyzer attivo in finestra separata.", foreground="green")
+        except Exception as e:
+            print(f"[DEBUG] Errore avvio Vortex: {e}")
+            messagebox.showerror("Errore Avvio Vortex", f"Impossibile avviare Vortex Analyzer:\n{e}")
+            self.lbl_status.config(text="Errore avvio Vortex.", foreground="red")
+
 
     def apri_in_grads(self):
         if not self.last_downloaded_file or not os.path.exists(
