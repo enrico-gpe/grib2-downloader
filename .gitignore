@@ -1,8 +1,20 @@
-download/
+# --- Python & Virtual Environments ---
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.Python
+env/
 venv/
 .venv/
+ENV/
+
+# --- Dati di Download e Cache Locali ---
+download/
+cartopy_cache/
+
+# --- Configurazioni Utente e Local Settings ---
 settings.json
 
-# Sviluppo Viewer (esclude i vecchi file sparsi e la nuova cartella in lavorazione)
+# --- Sviluppo Viewer (file temporanei o in lavorazione) ---
+# (aggiungi qui eventuali pattern o cartelle di staging per il viewer)

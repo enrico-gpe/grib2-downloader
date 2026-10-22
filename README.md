@@ -1,28 +1,30 @@
-# Weather GRIB2 Downloader v3.2.4
-## Automated Subregion Extraction with GFS, WW3 & ICON-EU + Direct XyGrib / GrADS Integration 🌍📊
+# Weather GRIB2 Downloader v4.0
+## Automated Subregion Extraction with GFS, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
 
-[![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Format](https://img.shields.io/badge/Data-GRIB2-orange.svg)](https://www.wmo.int/)
+[![Cartopy](https://img.shields.io/badge/Mapping-Cartopy-success.svg)](https://scitools.org.uk/cartopy/)
 [![GrADS](https://img.shields.io/badge/GrADS-Compatible-green.svg)](http://cola.gmu.edu/grads/)
 [![XyGrib](https://img.shields.io/badge/XyGrib-Supported-brightgreen.svg)](https://opengribs.org/)
 
-Weather GRIB2 Downloader v3.2.4 is a powerful Python GUI application designed to extract subsetted **GFS** (0.25°), **GFS Wave**, and **ICON-EU** weather data in **GRIB2** format. It features an intuitive tabbed interface, persistent configuration management, a dedicated **Windows runner (`run.bat`)** for seamless one-click execution, and direct integration with **XyGrib** and **GrADS** for real-time visualization and spatial analysis.
+Weather GRIB2 Downloader v4.0 is a powerful Python GUI application designed to extract subsetted **GFS** (0.25°), **GFS Wave**, and **ICON-EU** weather data in **GRIB2** format. Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
 
 ## 🌟 Key Features
 
-* **Interactive Map Selector:** Define your geographic bounding box (N/S/W/E) visually using a 2-click interface powered by OpenStreetMap.
-* **Modular Multi-Model Support:**
+- **Fully Offline Cartopy Mapping:** Global map rendering backed by local Natural Earth data caches (`cartopy_cache/`), guaranteeing zero runtime external dependencies or map tiles network fetching.
+- **Interactive Bounding Box Selector:** Define your geographic region visually using an intuitive 2-click interface directly on the Cartopy canvas.
+- **Vortex Analyzer Module:** Integrated analytical workspace with a split-pane layout for layer management, time-step exploration, and high-performance weather visualization.
+- **Modular Multi-Model Support:**
   * **GFS (NOAA NOMADS)**: Multi-step atmospheric data (Surface & Isobaric pressure levels).
   * **WW3 (NOAA WaveWatch III)**: Dedicated oceanographic and marine wave model (Significant height, wind waves, and full swell partition).
   * **ICON-EU (DWD)**: Automated download and `.bz2` decompression of high-resolution European model data.
-* **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout based on the active model (2 tabs for GFS, 1 tab for WW3, 1 tab for ICON-EU).
-* **Tab-Scoped Selection Controls:** Quick selection controls (`Tutte (scheda)` / `Nessuna (scheda)`) act strictly within the currently open tab.
-* **Unified GRIB2 Output:** Concatenates all hourly forecast steps into a single persistent `.grb2` file ready for instant visualization.
-* **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) files using `g2ctl -0` for clean surface coordinate mapping ($Z=1$).
-* **Cross-Platform XyGrib Integration:** One-click launch across Linux, macOS, and Windows.
-* **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
-* **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
+- **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout based on the active model.
+- **Unified GRIB2 Output:** Concatenates all hourly forecast steps into a single persistent `.grb2` file ready for instant visualization.
+- **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for clean spatial analysis.
+- **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
+- **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
+
 ---
 
 ## 📸 Application Screenshots

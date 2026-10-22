@@ -1,6 +1,14 @@
-# Interfaccia mappa e ottimizzazione rendering immagini
-tkintermapview>=1.0.8
-#Pillow>=10.0.0
+# --- Elaborazione Dati GRIB2 e Dataset ---
+xarray>=2023.0.0
+cfgrib>=0.9.10
+eccodes>=1.5.0
 
-# Gestione delle richieste HTTP
+# --- Cartografia offline e Rendering (Cartopy & Matplotlib) ---
+cartopy>=0.21.0
+matplotlib>=3.5.0
+
+# --- Gestione Reti e HTTP ---
 urllib3>=2.0.0
+
+# --- Elaborazione Immagini e Interfaccia ---
+Pillow>=10.0.0

@@ -40,7 +40,8 @@ class IconEuDownloader:
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = resp.read()
-                return data if data[:4] == b"GRIB" else None
+                # Restituisce i dati se la risposta non è vuota (trattandosi di archivi .bz2)
+                return data if len(data) > 0 else None
         except Exception:
             return None
 

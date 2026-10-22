@@ -92,6 +92,15 @@ class ForecastPlayerFrame(ttk.Frame):
         self.canvas = FigureCanvasTkAgg(self.fig, master=self.map_frame)
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
+        # Attribution obbligatoria Natural Earth / Cartopy
+        self.lbl_attribution = ttk.Label(
+            self.map_frame,
+            text="Map data © Natural Earth | Rendered with Cartopy (Offline)",
+            font=("Arial", 8),
+            foreground="gray"
+        )
+        self.lbl_attribution.pack(side=tk.BOTTOM, anchor="e", pady=2, padx=5)
+
         # Barra di controllo temporale in basso
         self.time_panel = TimeControlPanel(right_container, on_step_change=self.on_time_step_change)
         self.time_panel.pack(fill=tk.X, side=tk.BOTTOM)

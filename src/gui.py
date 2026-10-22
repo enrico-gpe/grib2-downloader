@@ -16,14 +16,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
+import cartopy
 import os
+
+LOCAL_CARTOPY_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "cartopy_cache"))
+os.makedirs(LOCAL_CARTOPY_DIR, exist_ok=True)
+cartopy.config['data_dir'] = LOCAL_CARTOPY_DIR
+
 import subprocess
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-import tkintermapview
+#rimozione vecchia map view
+#import tkintermapview
+
+
+#######################
+#nuove librerie necessarie per visualizzatore
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+#######################
+
 
 from .download_gfs import GFS_VARS, GfsDownloader
 from .download_WW3 import WW3_VARS, Ww3Downloader
@@ -37,7 +53,7 @@ class GRIB2DownloaderGUI:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("Weather GRIB2 Downloader v3.2.4 (GFS / WW3 / ICON-EU)")
+        self.root.title("Weather GRIB2 Downloader v4.0 (GFS / WW3 / ICON-EU) + Vortex Analyzer [Beta]")
         self.root.geometry("1280x850")
 
         # 1. Carica le impostazioni dal file JSON
@@ -517,106 +533,99 @@ class GRIB2DownloaderGUI:
             print(f"[DEBUG] Errore nella modifica delle variabili della scheda attiva: {e}")
 
     def _build_map(self):
-        self.map_widget = tkintermapview.TkinterMapView(
-            self.right_frame, width=800, height=600, corner_radius=0
+        """Crea una mappa vettoriale offline con visualizzazione globale iniziale."""
+        self.fig = plt.Figure(figsize=(6, 5))
+        self.ax = self.fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
+        self.canvas_map = FigureCanvasTkAgg(self.fig, master=self.right_frame)
+        self.canvas_map.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+
+        # Attribution obbligatoria Natural Earth / Cartopy
+        self.lbl_attribution = ttk.Label(
+            self.right_frame,
+            text="Map data © Natural Earth | Rendered with Cartopy (Offline)",
+            font=("Arial", 8),
+            foreground="gray"
         )
-        self.map_widget.pack(fill=tk.BOTH, expand=True)
-        self.map_widget.set_position(45.8, 10.5)
-        self.map_widget.set_zoom(5)
-        self.map_widget.add_left_click_map_command(self.on_map_click)
-        self.root.after(500, self.draw_bbox_on_map)
+        self.lbl_attribution.pack(side=tk.BOTTOM, anchor="e", pady=2)
+
+        self.canvas_map.mpl_connect('button_press_event', self.on_map_click)
+        self.redraw_map()
+
+    def redraw_map(self):
+        """Disegna il globo intero e sovrappone il rettangolo del Bounding Box."""
+        self.ax.clear()
+
+        # Sfondo globale Natural Earth
+        self.ax.add_feature(cfeature.LAND, facecolor='#f2f2f0')
+        self.ax.add_feature(cfeature.OCEAN, facecolor='#d0e1f9')
+        self.ax.add_feature(cfeature.COASTLINE, edgecolor='black', linewidth=0.4)
+        self.ax.add_feature(cfeature.BORDERS, linestyle='--', edgecolor='gray', linewidth=0.3)
+
+        # Mappa di partenza: Intero Globo
+        self.ax.set_global()
+
+        try:
+            north = float(self.ent_north.get())
+            south = float(self.ent_south.get())
+            west = float(self.ent_west.get())
+            east = float(self.ent_east.get())
+
+            # Disegna il rettangolo dell'area di interesse selezionata sul globo
+            self.ax.plot([west, east, east, west, west], [north, north, south, south, north],
+                         color='red', linewidth=1.5, transform=ccrs.PlateCarree())
+            self.ax.fill([west, east, east, west, west], [north, north, south, south, north],
+                         color='red', alpha=0.2, transform=ccrs.PlateCarree())
+        except ValueError:
+            pass
+
+        self.ax.gridlines(draw_labels=True, linestyle=':', alpha=0.3, dms=True)
+        self.canvas_map.draw()
+        print("[DEBUG] Mappa globale offline ridisegnata.")
 
     def enable_map_selection(self):
         if "ICON-EU" in self.cmb_model.get():
             return
         self.click_step = 1
         self.click_coords.clear()
-        if self.temp_marker:
-            self.temp_marker.delete()
-            self.temp_marker = None
-
         self.btn_select_map.config(text="Click 1/2: Seleziona Nord-Ovest")
-        self.lbl_status.config(
-            text="Fai click sulla mappa per l'angolo Nord-Ovest...",
-            foreground="blue",
-        )
-        print("[DEBUG] Modalita selezione mappa attivata: Attesa Click 1.")
+        self.lbl_status.config(text="Fai click sulla mappa per l'angolo Nord-Ovest...", foreground="blue")
+        print("[DEBUG] Modalità selezione mappa attivata: Attesa Click 1.")
 
-    def on_map_click(self, coords):
-        print(f"[DEBUG] Click rilevato su mappa: Lat={coords[0]}, Lon={coords[1]}")
+    def on_map_click(self, event):
+        """Gestisce i click del mouse sul globo per selezionare il bounding box (Risolto errore event)."""
+        if event.xdata is None or event.ydata is None:
+            return
         if "ICON-EU" in self.cmb_model.get():
             return
 
-        if self.click_step == 1:
-            self.click_coords.append(coords)
-            if self.temp_marker:
-                self.temp_marker.delete()
+        lon, lat = event.xdata, event.ydata
+        print(f"[DEBUG] Click rilevato su mappa: Lat={lat:.2f}, Lon={lon:.2f}")
 
-            self.temp_marker = self.map_widget.set_marker(
-                coords[0], coords[1], text="Punto NW"
-            )
+        if self.click_step == 1:
+            self.click_coords.append((lat, lon))
             self.click_step = 2
             self.btn_select_map.config(text="Click 2/2: Seleziona Sud-Est")
-            self.lbl_status.config(
-                text="Fai click sulla mappa per l'angolo Sud-Est...",
-                foreground="blue",
-            )
-            print("[DEBUG] Registrato Punto 1. Attesa Click 2.")
-
+            self.lbl_status.config(text="Fai click sulla mappa per l'angolo Sud-Est...", foreground="blue")
         elif self.click_step == 2:
-            self.click_coords.append(coords)
+            self.click_coords.append((lat, lon))
             p1, p2 = self.click_coords[0], self.click_coords[1]
             north, south = max(p1[0], p2[0]), min(p1[0], p2[0])
             west, east = min(p1[1], p2[1]), max(p1[1], p2[1])
 
-            self.ent_north.delete(0, tk.END)
-            self.ent_north.insert(0, f"{north:.2f}")
-            self.ent_south.delete(0, tk.END)
-            self.ent_south.insert(0, f"{south:.2f}")
-            self.ent_west.delete(0, tk.END)
-            self.ent_west.insert(0, f"{west:.2f}")
-            self.ent_east.delete(0, tk.END)
-            self.ent_east.insert(0, f"{east:.2f}")
-
-            if self.temp_marker:
-                self.temp_marker.delete()
-                self.temp_marker = None
+            self.ent_north.delete(0, tk.END); self.ent_north.insert(0, f"{north:.2f}")
+            self.ent_south.delete(0, tk.END); self.ent_south.insert(0, f"{south:.2f}")
+            self.ent_west.delete(0, tk.END); self.ent_west.insert(0, f"{west:.2f}")
+            self.ent_east.delete(0, tk.END); self.ent_east.insert(0, f"{east:.2f}")
 
             self.click_step = 0
             self.btn_select_map.config(text="📍 Seleziona su Mappa (2 Click)")
-            self.lbl_status.config(
-                text="Area aggiornata con successo!", foreground="green"
-            )
-            print(f"[DEBUG] Bounding box impostato: N={north:.2f}, S={south:.2f}, W={west:.2f}, E={east:.2f}")
-            self.draw_bbox_on_map()
+            self.lbl_status.config(text="Area aggiornata con successo!", foreground="green")
+            self.redraw_map()
 
     def draw_bbox_on_map(self):
-        try:
-            north, south = float(self.ent_north.get()), float(
-                self.ent_south.get()
-            )
-            west, east = float(self.ent_west.get()), float(self.ent_east.get())
-
-            if self.rect_map:
-                self.rect_map.delete()
-                self.rect_map = None
-
-            polygon_path = [
-                (north, west),
-                (north, east),
-                (south, east),
-                (south, west),
-            ]
-
-            self.rect_map = self.map_widget.set_polygon(
-                polygon_path,
-                outline_color="#d62728",
-                fill_color="#ff4136",
-                border_width=2,
-            )
-            print("[DEBUG] Rettangolo Bounding Box ridisegnato sulla mappa.")
-        except ValueError as err:
-            print(f"[DEBUG] Errore conversione coordinate Bounding Box: {err}")
+        """Metodo di compatibilità per aggiornare il disegno quando si impostano valori a mano"""
+        self.redraw_log = True
+        self.redraw_map()
 
     def start_download_thread(self):
         threading.Thread(target=self.run_download, daemon=True).start()
