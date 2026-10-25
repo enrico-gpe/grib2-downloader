@@ -147,8 +147,12 @@ class ForecastPlayerFrame(ttk.Frame):
 
     def _get_time_steps_count(self):
         for ds in self.datasets:
-            if 'time' in ds.dims:
-                return ds.dims['time']
+            for dim in ['time', 'step', 'valid_time']:
+                if dim in ds.dims:
+                    count = ds.dims[dim]
+                    print(f"[DEBUG GRIB] Trovata dimensione temporale '{dim}': {count} step.")
+                    return count
+        print("[DEBUG GRIB] ATTENZIONE: Nessuna dimensione temporale trovata! Restituito 1.")
         return 1
 
     def on_layer_selected(self):
@@ -161,7 +165,7 @@ class ForecastPlayerFrame(ttk.Frame):
         self.plot_current_data()
 
     def plot_current_data(self):
-        """Esegue il rendering Cartopy ripulendo qualsiasi dimensione verticale in eccesso."""
+        """Esegue il rendering Cartopy coordinandosi con il LayerManagerPanel."""
         if not self.datasets:
             return
 
@@ -181,47 +185,50 @@ class ForecastPlayerFrame(ttk.Frame):
         self.ax.clear()
 
         try:
+            # 1. Impostazione estensione geografica di base dalla coordinata lat/lon del dataset
             da = target_ds[var_name]
 
-            # 1. Selezione del tempo
-            if 'time' in da.dims:
-                if self.current_time_idx < da.shape[da.dims.index('time')]:
-                    da_slice = da.isel(time=self.current_time_idx)
-                else:
-                    da_slice = da.isel(time=0)
-            else:
-                da_slice = da
+            # Ricerca dinamica della dimensione temporale (time, step o valid_time)
+            time_dim = None
+            for d in ['time', 'step', 'valid_time']:
+                if d in da.dims:
+                    time_dim = d
+                    break
 
-            # 2. Taglio forzato di TUTTE le dimensioni non spaziali (es. livelli, isobaricInhPa, heightAboveGround, lev)
-            for dim in list(da_slice.dims):
+            if time_dim and len(da[time_dim]) > self.current_time_idx:
+                sample_slice = da.isel({time_dim: self.current_time_idx})
+            else:
+                sample_slice = da
+
+            for dim in list(sample_slice.dims):
                 if dim not in ['latitude', 'lat', 'longitude', 'lon']:
                     try:
-                        da_slice = da_slice.isel({dim: 0})
+                        sample_slice = sample_slice.isel({dim: 0})
                     except Exception:
                         pass
+            sample_slice = sample_slice.squeeze()
 
-            da_slice = da_slice.squeeze()
-
-            if da_slice.ndim == 2:
-                lons = da_slice.longitude if 'longitude' in da_slice.coords else da_slice.lon
-                lats = da_slice.latitude if 'latitude' in da_slice.coords else da_slice.lat
+            if sample_slice.ndim == 2:
+                lons = sample_slice.longitude if 'longitude' in sample_slice.coords else sample_slice.lon
+                lats = sample_slice.latitude if 'latitude' in sample_slice.coords else sample_slice.lat
 
                 lon_min, lon_max = float(lons.min()), float(lons.max())
                 lat_min, lat_max = float(lats.min()), float(lats.max())
                 self.ax.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
 
-                self.ax.pcolormesh(lons, lats, da_slice, transform=ccrs.PlateCarree(), cmap='jet', alpha=0.7, shading='auto')
+            # 2. Delega il rendering del layer raster attivo al LayerManagerPanel
+            self.layer_panel.render_layer(self.ax, target_ds, self.current_time_idx)
 
-                self.ax.coastlines(resolution='10m', color='black', linewidth=0.8)
-                self.ax.add_feature(cfeature.BORDERS, linestyle='--', alpha=0.5)
+            # 3. Disegno degli overlay cartografici fissi
+            self.ax.coastlines(resolution='10m', color='black', linewidth=0.8)
+            self.ax.add_feature(cfeature.BORDERS, linestyle='--', alpha=0.5)
 
-                if self.layer_panel.var_grid.get():
-                    self.ax.gridlines(draw_labels=True, linestyle=':', alpha=0.6)
+            if self.layer_panel.var_grid.get():
+                self.ax.gridlines(draw_labels=True, linestyle=':', alpha=0.6)
 
-                if self.layer_panel.var_cities.get():
-                    aggiungi_citta_riferimento(self.ax)
-            else:
-                print(f"[VORTEX AVVISO] La variabile {var_name} ha dimensioni finali non 2D: {da_slice.shape}")
+            if self.layer_panel.var_cities.get():
+                aggiungi_citta_riferimento(self.ax)
+
         except Exception as e:
             print(f"[VORTEX PLOT ERRORE] {e}")
 
@@ -229,12 +236,15 @@ class ForecastPlayerFrame(ttk.Frame):
         print(f"[VORTEX] Mappa renderizzata per '{var_name}' (Step {self.current_time_idx}).")
 
     def _menu_apri_file(self):
-        pass
+        """Gestisce l'apertura manuale di un file GRIB2."""
+        pass # O la logica di file dialog
 
     def _refresh_layers(self):
+       #aggiorna layer correnti
         self.plot_current_data()
 
     def _clear_map(self):
+       #pulisce la mappa
         self.ax.clear()
         self.canvas.draw()
 

@@ -17,7 +17,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
 import tkinter as tk
 from tkinter import ttk
 
@@ -43,21 +42,30 @@ class TimeControlPanel(ttk.Frame):
 
     def set_max_steps(self, total_steps):
         max_val = max(0, total_steps - 1)
+        print(f"[DEBUG TIME] Impostazione max_steps: {total_steps} (Range slider: 0 -> {max_val})")
         self.slider.config(to=max_val)
         self.slider.set(0)
 
     def _prev_step(self):
         curr = int(self.slider.get())
+        print(f"[DEBUG TIME] Click PREV ◀. Valore attuale slider: {curr}")
         if curr > 0:
-            self.slider.set(curr - 1)
+            new_val = curr - 1
+            self.slider.set(new_val)
+            self._on_slider_move(new_val)  # Forza l'aggiornamento e la chiamata al callback
 
     def _next_step(self):
         curr = int(self.slider.get())
-        if curr < float(self.slider.cget("to")):
-            self.slider.set(curr + 1)
+        max_val = int(self.slider.cget("to"))
+        print(f"[DEBUG TIME] Click NEXT ▶. Valore attuale: {curr}, Max consentito: {max_val}")
+        if curr < max_val:
+            new_val = curr + 1
+            self.slider.set(new_val)
+            self._on_slider_move(new_val)  # Forza l'aggiornamento e la chiamata al callback
 
     def _on_slider_move(self, val):
         step_idx = int(float(val))
+        print(f"[DEBUG TIME] Slider spostato / forzato a index: {step_idx}")
         self.lbl_step.config(text=f"Step: {step_idx} (t={step_idx + 1})")
         if self.on_step_change:
             self.on_step_change(step_idx)
