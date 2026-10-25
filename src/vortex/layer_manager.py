@@ -21,6 +21,7 @@ import tkinter as tk
 from tkinter import ttk
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
+import numpy as np
 
 class LayerManagerPanel(ttk.LabelFrame):
     """
@@ -116,15 +117,49 @@ class LayerManagerPanel(ttk.LabelFrame):
                 lats = da_slice.latitude if 'latitude' in da_slice.coords else da_slice.lat
                 values = da_slice.values
 
+                # Conversione in Celsius
+                if var_name.lower() in ['t2m', 't', 'd2m']:
+                    values = values - 273.15
+
+                # Inizializza la cache se non esiste
+                if not hasattr(self, '_layer_limits_cache'):
+                    self._layer_limits_cache = {}
+
+                # Calcolo sicuro dei limiti globali con fallback
+                if var_name not in self._layer_limits_cache:
+                    import numpy as np
+                    try:
+                        full_vals = target_ds[var_name].values
+                        if var_name.lower() in ['t2m', 't', 'd2m']:
+                            full_vals = full_vals - 273.15
+
+                        valid_full = full_vals[~np.isnan(full_vals)]
+                        if valid_full.size > 0:
+                            vmin, vmax = float(valid_full.min()), float(valid_full.max())
+                            if vmin == vmax:
+                                vmin -= 5.0
+                                vmax += 5.0
+                        else:
+                            vmin, vmax = -20.0, 40.0
+                    except Exception:
+                        vmin, vmax = -20.0, 40.0
+
+                    self._layer_limits_cache[var_name] = (vmin, vmax)
+
+                vmin, vmax = self._layer_limits_cache[var_name]
+
                 self.current_artist = ax.pcolormesh(
                     lons, lats, values,
                     transform=ccrs.PlateCarree(),
                     cmap='jet',
                     shading='auto',
+                    vmin=vmin, vmax=vmax,
                     alpha=0.7
                 )
+                return self.current_artist
         except Exception as e:
             print(f"[LAYER MANAGER ERRORE] Impossibile renderizzare {var_name}: {e}")
+        return None
 
     def _on_select(self, event=None):
         if self.on_var_change:

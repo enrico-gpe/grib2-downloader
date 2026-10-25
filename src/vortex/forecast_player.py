@@ -34,6 +34,7 @@ import cartopy.feature as cfeature
 from .mappa_utils import aggiungi_citta_riferimento
 from .layer_manager import LayerManagerPanel
 from .time_controls import TimeControlPanel
+from .legend_panel import LegendPanel
 
 class ForecastPlayerFrame(ttk.Frame):
     """
@@ -76,7 +77,7 @@ class ForecastPlayerFrame(ttk.Frame):
         self.parent.config(menu=menubar)
 
     def _build_layout(self):
-        """Ripartisce lo spazio tra Pannello Layer e Canvas Cartopy."""
+        """Ripartisce lo spazio tra Pannello Layer, Mappa Cartopy, Legenda e Barra Temporale."""
         self.paned = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         self.paned.pack(fill=tk.BOTH, expand=True)
 
@@ -84,13 +85,17 @@ class ForecastPlayerFrame(ttk.Frame):
         self.layer_panel = LayerManagerPanel(self.paned, on_var_change=self.on_layer_selected)
         self.paned.add(self.layer_panel, weight=1)
 
-        # Container Destro: Mappa Cartopy + Barra Temporale
+        # Container Destro: Pannello Orizzontale (Mappa + Legenda) + Barra Temporale in basso
         right_container = ttk.Frame(self.paned)
-        self.paned.add(right_container, weight=4)
+        self.paned.add(right_container, weight=5)
+
+        # Sotto-paned per affiancare Mappa e Legenda Raster
+        map_legend_pane = ttk.PanedWindow(right_container, orient=tk.HORIZONTAL)
+        map_legend_pane.pack(fill=tk.BOTH, expand=True)
 
         # Area Mappa (Cartopy Matplotlib Canvas)
-        self.map_frame = ttk.Frame(right_container)
-        self.map_frame.pack(fill=tk.BOTH, expand=True)
+        self.map_frame = ttk.Frame(map_legend_pane)
+        map_legend_pane.add(self.map_frame, weight=4)
 
         self.fig, self.ax = plt.subplots(subplot_kw={'projection': ccrs.PlateCarree()})
         self.canvas = FigureCanvasTkAgg(self.fig, master=self.map_frame)
@@ -105,9 +110,13 @@ class ForecastPlayerFrame(ttk.Frame):
         )
         self.lbl_attribution.pack(side=tk.BOTTOM, anchor="e", pady=2, padx=5)
 
+        # Pannello Legenda Verticale Dedicato (sulla destra della mappa)
+        self.legend_panel = LegendPanel(map_legend_pane)
+        map_legend_pane.add(self.legend_panel, weight=1)
+
         # Barra di controllo temporale in basso
         self.time_panel = TimeControlPanel(right_container, on_step_change=self.on_time_step_change)
-        self.time_panel.pack(fill=tk.X, side=tk.BOTTOM)
+        self.time_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=5, pady=5)
 
     def load_grib_file(self, filepath):
         """Caricamento istantaneo e mirato del GRIB2 senza scansioni pesanti."""
@@ -165,7 +174,7 @@ class ForecastPlayerFrame(ttk.Frame):
         self.plot_current_data()
 
     def plot_current_data(self):
-        """Esegue il rendering Cartopy coordinandosi con il LayerManagerPanel."""
+        """Esegue il rendering Cartopy coordinandosi con il LayerManagerPanel e gestendo colorbar e titolo temporale."""
         if not self.datasets:
             return
 
@@ -182,13 +191,21 @@ class ForecastPlayerFrame(ttk.Frame):
         if target_ds is None:
             return
 
+        # Pulisce gli assi ma MANTIENE la proiezione geografica attiva
         self.ax.clear()
 
+        # Rimuove la colorbar precedente se esiste per evitare accumuli grafici
+        if hasattr(self, 'current_colorbar') and self.current_colorbar is not None:
+            try:
+                self.current_colorbar.remove()
+            except Exception:
+                pass
+            self.current_colorbar = None
+
         try:
-            # 1. Impostazione estensione geografica di base dalla coordinata lat/lon del dataset
             da = target_ds[var_name]
 
-            # Ricerca dinamica della dimensione temporale (time, step o valid_time)
+            # Ricerca dinamica della dimensione temporale
             time_dim = None
             for d in ['time', 'step', 'valid_time']:
                 if d in da.dims:
@@ -199,6 +216,31 @@ class ForecastPlayerFrame(ttk.Frame):
                 sample_slice = da.isel({time_dim: self.current_time_idx})
             else:
                 sample_slice = da
+
+            # Estrazione robusta della data e ora effettiva dai GRIB
+            time_label_str = f"Step: {self.current_time_idx}"
+            time_coord = None
+            for d in ['valid_time', 'time', 'forecast_reference_time']:
+                if d in target_ds.coords or d in target_ds.data_vars:
+                    time_coord = d
+                    break
+
+            if time_coord:
+                try:
+                    t_coord_data = target_ds[time_coord]
+                    # Se la coordinata ha una dimensione temporale o è un array indicizzabile
+                    if self.current_time_idx < t_coord_data.size:
+                        if t_coord_data.ndim > 0:
+                            t_val = t_coord_data.values.flatten()[self.current_time_idx]
+                        else:
+                            t_val = t_coord_data.values
+
+                        import pandas as pd
+                        parsed_time = pd.to_datetime(t_val)
+                        if not pd.isna(parsed_time):
+                            time_label_str = str(parsed_time)
+                except Exception as e:
+                    print(f"[TIME DEBUG EXCEPTION] {e}")
 
             for dim in list(sample_slice.dims):
                 if dim not in ['latitude', 'lat', 'longitude', 'lon']:
@@ -216,10 +258,16 @@ class ForecastPlayerFrame(ttk.Frame):
                 lat_min, lat_max = float(lats.min()), float(lats.max())
                 self.ax.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
 
-            # 2. Delega il rendering del layer raster attivo al LayerManagerPanel
-            self.layer_panel.render_layer(self.ax, target_ds, self.current_time_idx)
+            # Delega il rendering del raster al LayerManagerPanel (ottenendo l'artista pcolormesh)
+            artist = self.layer_panel.render_layer(self.ax, target_ds, self.current_time_idx)
 
-            # 3. Disegno degli overlay cartografici fissi
+            # Aggiunge la Colorbar legata all'artista raster
+            if artist is not None:
+                self.legend_panel.update_legend(artist, var_name)
+            else:
+                self.legend_panel.clear_legend()
+
+            # Overlay cartografici
             self.ax.coastlines(resolution='10m', color='black', linewidth=0.8)
             self.ax.add_feature(cfeature.BORDERS, linestyle='--', alpha=0.5)
 
@@ -228,6 +276,12 @@ class ForecastPlayerFrame(ttk.Frame):
 
             if self.layer_panel.var_cities.get():
                 aggiungi_citta_riferimento(self.ax)
+
+            # Imposta il titolo con la variabile e la data/ora dello step
+            self.ax.set_title(f"[{var_name.upper()}] — {time_label_str}", fontsize=10, fontweight='bold')
+
+            #BLOCCO I MARGINI
+            self.fig.subplots_adjust(left=0.05, right=0.95, top=0.92, bottom=0.1)
 
         except Exception as e:
             print(f"[VORTEX PLOT ERRORE] {e}")
