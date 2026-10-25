@@ -1,4 +1,8 @@
-# Copyright (C) 2026 Enrico Pozzi - GNU GPLv3
+# ----------------------------------------------------------------------
+# Copyright (C) 2026 Enrico Pozzi (https://github.com/enrico-gpe)
+# Distributed under the terms of the GNU General Public License v3 (GPLv3)
+# Project: Weather GRIB2 Downloader / Vortex Analyzer
+# ----------------------------------------------------------------------
 
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -56,7 +60,7 @@ class GfsWw3Downloader:
         def monitored_fetch(downloader_class, vars_list, label):
             buffers = []
             missing = []
-            
+
             # Se il downloader sottostante supporta un ciclo personalizzato o restituisce già una lista di buffer:
             # Qui eseguiamo il download standard richiamando il metodo esistente, ma intercettiamo l'esito.
             raw_buffers, raw_missing = downloader_class.download_gfs( # o download_ww3 a seconda del chiamante

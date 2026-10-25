@@ -1,5 +1,9 @@
-# Copyright (C) 2026 Enrico Pozzi - GNU GPLv3
-#
+# ----------------------------------------------------------------------
+# Copyright (C) 2026 Enrico Pozzi (https://github.com/enrico-gpe)
+# Distributed under the terms of the GNU General Public License v3 (GPLv3)
+# Project: Weather GRIB2 Downloader / Vortex Analyzer
+# ----------------------------------------------------------------------
+
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
