@@ -23,6 +23,9 @@ import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import numpy as np
 
+#aggiunta delle variabili presenti nel dizionario vortex_config
+from .vortex_config import VARIABLE_CONFIGS, get_variable_config
+
 class LayerManagerPanel(ttk.LabelFrame):
     """
     Pannello stile GIS per attivare e selezionare le variabili/layer da visualizzare.
@@ -30,6 +33,7 @@ class LayerManagerPanel(ttk.LabelFrame):
     def __init__(self, parent, on_var_change=None):
         super().__init__(parent, text=" Layer & Parametri GIS ", padding=8)
         self.on_var_change = on_var_change
+        self.var_mapping = {}
 
         ttk.Label(self, text="Seleziona Variabile/Raster:").pack(anchor="w", pady=(2, 4))
 
@@ -52,45 +56,72 @@ class LayerManagerPanel(ttk.LabelFrame):
         # Riferimento all'oggetto grafico corrente sul canvas per il redraw pulito
         self.current_artist = None
 
+    def on_variable_selected(self, event=None):
+        selected_label = self.cmb_vars.get()
+
+        if hasattr(self, 'var_mapping') and selected_label in self.var_mapping:
+            variable_name = self.var_mapping[selected_label]
+        else:
+            variable_name = selected_label
+
+        print(f"[DEBUG] Utente ha selezionato '{selected_label}' -> Chiave GRIB: '{variable_name}'")
+
+        # Avvisa la finestra principale/player di ridisegnare
+        if self.on_var_change:
+            self.on_var_change()
+
     def update_variables(self, datasets):
-        """Popola la tendina dando priorità alle variabili 2D di superficie (es. t2m, prmsl)."""
-        var_list = []
+        available_vars = set()
         for ds in datasets:
             for v in ds.data_vars:
-                var_list.append(v)
+                available_vars.add(v)
 
-        unique_vars = sorted(list(set(var_list)))
+        print(f"[DEBUG] Variabili grezze trovate nel GRIB: {list(available_vars)}")
 
-        # Ordina la lista mettendo prima le variabili meteo standard di superficie
-        priorities = ['t2m', 'prmsl', 'msl', 't', 'u10', 'v10', 'tp']
-        sorted_vars = []
+        priorities = list(VARIABLE_CONFIGS.keys())
+        sorted_keys = []
         for p in priorities:
-            if p in unique_vars:
-                sorted_vars.append(p)
-                unique_vars.remove(p)
+            if p in available_vars:
+                sorted_keys.append(p)
+                available_vars.remove(p)
+        sorted_keys.extend(sorted(list(available_vars)))
 
-        # Aggiunge le restanti
-        sorted_vars.extend(unique_vars)
+        self.var_mapping = {}
+        display_values = []
 
-        self.cmb_vars['values'] = sorted_vars
-        if sorted_vars:
-            self.cmb_vars.current(0)  # Seleziona automaticamente la prima (es. t2m o prmsl)
+        for key in sorted_keys:
+            cfg = get_variable_config(key)
+            label = cfg['label']
+            self.var_mapping[label] = key
+            display_values.append(label)
 
-    def get_selected_variable(self):
-        return self.cmb_vars.get()
+        print(f"[DEBUG] Voci mappate nella tendina: {display_values}")
+        self.cmb_vars['values'] = display_values
+        if display_values:
+            self.cmb_vars.current(0)
+            # Forza l'aggiornamento immediato del primo elemento
+            self.on_variable_selected()
+
+
 
     def render_layer(self, ax, dataset, time_index):
         """
-        Disegna il layer raster selezionato per lo step temporale corrente.
+        Disegna il layer raster selezionato per lo step temporale corrente usando la configurazione.
         """
-        var_name = self.get_selected_variable()
+        var_name = self.get_selected_variable_key()
         if not var_name or not dataset:
-            return
+            return None
+
+        cfg = get_variable_config(var_name)
 
         try:
+            if var_name not in dataset.data_vars:
+                print(f"[LAYER MANAGER ERRORE] Variabile '{var_name}' non presente nel dataset.")
+                return None
+
             da = dataset[var_name]
 
-            # Selezione dinamica della dimensione temporale (time, step o valid_time)
+            # Selezione dinamica della dimensione temporale
             time_dim = None
             for d in ['time', 'step', 'valid_time']:
                 if d in da.dims:
@@ -115,52 +146,76 @@ class LayerManagerPanel(ttk.LabelFrame):
             if da_slice.ndim == 2:
                 lons = da_slice.longitude if 'longitude' in da_slice.coords else da_slice.lon
                 lats = da_slice.latitude if 'latitude' in da_slice.coords else da_slice.lat
-                values = da_slice.values
+                raw_values = da_slice.values
 
-                # Conversione in Celsius
-                if var_name.lower() in ['t2m', 't', 'd2m']:
-                    values = values - 273.15
+                # Applicazione della funzione di conversione dal config
+                values = cfg['convert'](raw_values)
 
                 # Inizializza la cache se non esiste
                 if not hasattr(self, '_layer_limits_cache'):
                     self._layer_limits_cache = {}
 
-                # Calcolo sicuro dei limiti globali con fallback
+                # Calcolo dinamico stile GrADS dei limiti globali (se vmin/vmax sono None)
                 if var_name not in self._layer_limits_cache:
-                    import numpy as np
                     try:
-                        full_vals = target_ds[var_name].values
-                        if var_name.lower() in ['t2m', 't', 'd2m']:
-                            full_vals = full_vals - 273.15
+                        full_vals = dataset[var_name].values
+                        full_converted = cfg['convert'](full_vals)
+                        valid_full = full_converted[~np.isnan(full_converted)]
 
-                        valid_full = full_vals[~np.isnan(full_vals)]
                         if valid_full.size > 0:
-                            vmin, vmax = float(valid_full.min()), float(valid_full.max())
-                            if vmin == vmax:
-                                vmin -= 5.0
-                                vmax += 5.0
+                            calc_vmin, calc_vmax = float(valid_full.min()), float(valid_full.max())
+                            if calc_vmin == calc_vmax:
+                                calc_vmin -= 5.0
+                                calc_vmax += 5.0
                         else:
-                            vmin, vmax = -20.0, 40.0
+                            calc_vmin, calc_vmax = -20.0, 40.0
                     except Exception:
-                        vmin, vmax = -20.0, 40.0
+                        calc_vmin, calc_vmax = -20.0, 40.0
 
-                    self._layer_limits_cache[var_name] = (vmin, vmax)
+                    self._layer_limits_cache[var_name] = (calc_vmin, calc_vmax)
 
-                vmin, vmax = self._layer_limits_cache[var_name]
+                cached_vmin, cached_vmax = self._layer_limits_cache[var_name]
 
-                self.current_artist = ax.pcolormesh(
-                    lons, lats, values,
-                    transform=ccrs.PlateCarree(),
-                    cmap='jet',
-                    shading='auto',
-                    vmin=vmin, vmax=vmax,
-                    alpha=0.7
-                )
+                vmin = cfg['vmin'] if cfg['vmin'] is not None else cached_vmin
+                vmax = cfg['vmax'] if cfg['vmax'] is not None else cached_vmax
+
+                print(f"[DEBUG RENDER] Variabile: {var_name} | Tipo: {cfg['render_type']} | vmin: {vmin:.2f}, vmax: {vmax:.2f}")
+
+                if cfg['render_type'] == 'raster':
+                    self.current_artist = ax.pcolormesh(
+                        lons, lats, values,
+                        transform=ccrs.PlateCarree(),
+                        cmap=cfg['cmap'],
+                        shading='auto',
+                        vmin=vmin, vmax=vmax,
+                        alpha=0.7
+                    )
+                elif cfg['render_type'] == 'contour':
+                    cs = ax.contour(
+                        lons, lats, values,
+                        transform=ccrs.PlateCarree(),
+                        cmap=cfg['cmap'],
+                        levels=10
+                    )
+                    ax.clabel(cs, inline=True, fontsize=8, fmt='%.1f')
+                    self.current_artist = cs
+
                 return self.current_artist
+
         except Exception as e:
             print(f"[LAYER MANAGER ERRORE] Impossibile renderizzare {var_name}: {e}")
+
         return None
 
+    def get_selected_variable_key(self):
+        """Restituisce la chiave tecnica GRIB corrispondente all'etichetta selezionata."""
+        selected_label = self.cmb_vars.get()
+        return self.var_mapping.get(selected_label, selected_label)
+
     def _on_select(self, event=None):
+        selected_label = self.cmb_vars.get()
+        var_key = self.get_selected_variable_key()
+        print(f"[DEBUG] Utente ha selezionato '{selected_label}' -> Chiave GRIB: '{var_key}'")
+
         if self.on_var_change:
             self.on_var_change()

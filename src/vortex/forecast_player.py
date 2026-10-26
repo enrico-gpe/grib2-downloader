@@ -119,40 +119,48 @@ class ForecastPlayerFrame(ttk.Frame):
         self.time_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=5, pady=5)
 
     def load_grib_file(self, filepath):
-        """Caricamento istantaneo e mirato del GRIB2 senza scansioni pesanti."""
+        """Carica tutti i possibili livelli del GRIB2 iterando sui typeOfLevel noti."""
         try:
-            print(f"[VORTEX] Apertura istantanea GRIB2: {filepath}")
+            print(f"[VORTEX] Scansione multi-livello GRIB2: {filepath}")
 
-            # Apriamo direttamente la superficie o il livello principale noto (es. heightAboveGround o surface)
-            # Questo evita a cfgrib di fare il parsing di tutto l'archivio multi-livello.
-            self.current_ds = xr.open_dataset(
-                filepath,
-                engine='cfgrib',
-                backend_kwargs={'filter_by_keys': {'typeOfLevel': 'heightAboveGround', 'level': 2}}
-            )
+            # Lista dei livelli standard presenti nei file GFS/ICON
+            level_types = [
+                'surface',
+                'heightAboveGround',
+                'isobaricInhPa',
+                'meanSea',
+                'atmosphere',
+                'isothermZero'
+            ]
 
-            # Mettiamo il dataset in una lista per compatibilità con il Layer Manager
-            self.datasets = [self.current_ds]
+            self.datasets = []
+
+            for l_type in level_types:
+                try:
+                    ds = xr.open_dataset(
+                        filepath,
+                        engine='cfgrib',
+                        backend_kwargs={'filter_by_keys': {'typeOfLevel': l_type}}
+                    )
+                    if ds and len(ds.data_vars) > 0:
+                        self.datasets.append(ds)
+                        print(f"[DEBUG GRIB] Caricato typeOfLevel='{l_type}' con variabili: {list(ds.data_vars)}")
+                except Exception:
+                    # Salta i livelli non presenti in questo specifico file GRIB
+                    pass
+
+            if not self.datasets:
+                raise ValueError("Nessun dataset compatibile trovato con i filtri standard.")
+
+            print(f"[DEBUG] Totale dataset validi caricati: {len(self.datasets)}")
 
             self.layer_panel.update_variables(self.datasets)
             self.time_panel.set_max_steps(self._get_time_steps_count())
             self.plot_current_data()
 
-        except Exception as e:
-            print(f"[VORTEX] Tentativo fallback su typeOfLevel=surface: {e}")
-            try:
-                # Secondo tentativo mirato su surface (pressione/precipitazioni)
-                self.current_ds = xr.open_dataset(
-                    filepath,
-                    engine='cfgrib',
-                    backend_kwargs={'filter_by_keys': {'typeOfLevel': 'surface'}}
-                )
-                self.datasets = [self.current_ds]
-                self.layer_panel.update_variables(self.datasets)
-                self.time_panel.set_max_steps(self._get_time_steps_count())
-                self.plot_current_data()
-            except Exception as ex:
-                print(f"[VORTEX ERRORE] Impossibile aprire il file GRIB2: {ex}")
+        except Exception as ex:
+            print(f"[VORTEX ERRORE CRITICO] Impossibile aprire il file GRIB2: {ex}")
+            messagebox.showerror("Errore GRIB", f"Impossibile leggere il file GRIB:\n{ex}")
 
     def _get_time_steps_count(self):
         for ds in self.datasets:
@@ -178,7 +186,7 @@ class ForecastPlayerFrame(ttk.Frame):
         if not self.datasets:
             return
 
-        var_name = self.layer_panel.get_selected_variable()
+        var_name = self.layer_panel.get_selected_variable_key()
         if not var_name:
             return
 
@@ -263,6 +271,7 @@ class ForecastPlayerFrame(ttk.Frame):
 
             # Aggiunge la Colorbar legata all'artista raster
             if artist is not None:
+                var_key = self.layer_panel.get_selected_variable_key()
                 self.legend_panel.update_legend(artist, var_name)
             else:
                 self.legend_panel.clear_legend()
