@@ -7,7 +7,7 @@ VARIABLE_CONFIGS = {
         'unit': '°C',
         'render_type': 'raster',
         'convert': lambda x: x - 273.15,
-        'cmap': 'coolwarm',
+        'cmap': 'turbo',     # Molto più leggibile e continua di coolwarm/jet per la temperatura
         'vmin': None,  # Calcolato dinamicamente dal file GRIB
         'vmax': None
     },
@@ -16,14 +16,23 @@ VARIABLE_CONFIGS = {
         'unit': '°C',
         'render_type': 'raster',
         'convert': lambda x: x - 273.15,
-        'cmap': 'coolwarm',
+        'cmap': 'turbo',
         'vmin': None,
         'vmax': None
     },
 
-    # --- ISOLINEE (Campi sinottici: Pressione e Geopotenziale) ---
+    # --- ISOLINEE / CAMPI SINOTTICI ---
     'msl': {
         'label': 'Pressione s.l.m. (MSL)',
+        'unit': 'hPa',
+        'render_type': 'contour',
+        'convert': lambda x: x / 100.0,
+        'cmap': 'bone',
+        'vmin': None,
+        'vmax': None
+    },
+    'prmsl': {  # <-- Aggiunto come alias/chiave GFS
+        'label': 'Pressione al livello del mare (PRMSL)',
         'unit': 'hPa',
         'render_type': 'contour',
         'convert': lambda x: x / 100.0,
@@ -40,6 +49,35 @@ VARIABLE_CONFIGS = {
         'vmin': None,
         'vmax': None
     },
+    'gh': {  # <-- Aggiunto per compatibilità con altre griglie
+        'label': 'Altezza Geopotenziale (GH)',
+        'unit': 'dam',
+        'render_type': 'contour',
+        'convert': lambda x: x / 9.80665 / 10.0 if x.max() > 200 else x / 10.0, # Gestisce metri o dam grezzi
+        'cmap': 'winter',
+        'vmin': None,
+        'vmax': None
+    },
+
+    # --- NUVOLE E OROGRAFIA ---
+    'tcc': {
+        'label': 'Copertura Nuvolosa Totale (TCC)',
+        'unit': '%',
+        'render_type': 'raster',
+        'convert': lambda x: x * 100.0 if x.max() <= 1.0 else x, # Se è in frazione 0-1 la porta a %
+        'cmap': 'Blues',
+        'vmin': 0,
+        'vmax': 100
+    },
+    'orog': {
+        'label': 'Orografia / Topografia',
+        'unit': 'm',
+        'render_type': 'raster',
+        'convert': lambda x: x,
+        'cmap': 'terrain',
+        'vmin': 0,
+        'vmax': 4000
+    },
 
     # --- OVERLAY A MACCHIA (Aree di rischio ed energia) ---
     'cape': {
@@ -47,9 +85,9 @@ VARIABLE_CONFIGS = {
         'unit': 'J/kg',
         'render_type': 'overlay',
         'convert': lambda x: x,
-        'cmap': 'plasma',
-        'vmin': 0,
-        'vmax': 2500  # Fisso per soglie di pericolo
+        'cmap': 'turbo',
+        'vmin': 100,
+        'vmax': 1200  # Fisso per soglie di pericolo
     },
     'tp': {
         'label': 'Precipitazioni Totali',

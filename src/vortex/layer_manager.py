@@ -190,6 +190,21 @@ class LayerManagerPanel(ttk.LabelFrame):
                         vmin=vmin, vmax=vmax,
                         alpha=0.7
                     )
+                elif cfg['render_type'] == 'overlay':
+                    # Usiamo contourf per avere sfumature morbide e zero quadratoni rigidi
+                    # vmin fa da soglia minima: i valori inferiori saranno trasparenti
+                    levels = np.linspace(vmin, vmax, 20)
+
+                    self.current_artist = ax.contourf(
+                        lons, lats, values,
+                        transform=ccrs.PlateCarree(),
+                        cmap=cfg['cmap'],
+                        levels=levels,
+                        vmin=vmin,
+                        vmax=vmax,
+                        extend='max',
+                        alpha=0.65  # Trasparenza per preservare la mappa sotto
+                    )
                 elif cfg['render_type'] == 'contour':
                     cs = ax.contour(
                         lons, lats, values,
