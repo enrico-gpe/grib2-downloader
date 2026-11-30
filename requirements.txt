@@ -15,3 +15,6 @@ Pillow>=10.0.0
 
 #Esportazione file NetCDF per GrADS (supporto nuovo template GRIB ICON-EU)
 netcdf4
+
+#nuovo modulo download dati
+herbie-data

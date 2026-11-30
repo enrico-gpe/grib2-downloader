@@ -30,8 +30,12 @@ class GradsHandler:
 
     @staticmethod
     def ottieni_ultimo_grib2(cartella: str) -> str:
-        """Cerca il file GRIB2 più recente all'interno della cartella specificata."""
-        files = glob.glob(os.path.join(cartella, "*.grb2"))
+        """Cerca il file GRIB2 principale più recente (escludendo i file *_subset.grb2)."""
+        files = [
+            f
+            for f in glob.glob(os.path.join(cartella, "*.grb2"))
+            if not f.endswith("_subset.grb2")
+        ]
         if not files:
             raise FileNotFoundError(
                 f"Nessun file .grb2 trovato nella cartella {cartella}"

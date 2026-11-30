@@ -52,6 +52,11 @@ from .xygrib_handler import XyGribHandler
 from .config_manager import ConfigManager
 from .download_gfs_ww3 import GfsWw3Downloader
 
+#integrazione librerie esterne
+from .download_gfs_herbie import GfsHerbieDownloader
+from .viewer_launcher import ViewerLauncher
+
+
 class GRIB2DownloaderGUI:
 
     def __init__(self, root):
@@ -157,6 +162,7 @@ class GRIB2DownloaderGUI:
             lbl_model,
             values=[
                 "GFS (NOAA NOMADS)",
+                "GFS (Herbie Cloud)",
                 "WW3 (NOAA WaveWatch III)",
                 "ICON-EU (DWD OpenData)",
                 "GFS + WW3 (Atmosfera & Onde)"  # <-- NUOVO MODELLO AGGIUNTO
@@ -369,6 +375,14 @@ class GRIB2DownloaderGUI:
         self.btn_select_map.config(state=btn_state)
         self.btn_update_map.config(state=btn_state)
 
+    #blocca/sblocca solo i campi della Bounding Box senza toccare gli orari
+    def set_area_widgets_state(self, state):
+        for e in [self.ent_north, self.ent_south, self.ent_west, self.ent_east]:
+            e.config(state=state)
+        btn_state = tk.NORMAL if state == "normal" else tk.DISABLED
+        self.btn_select_map.config(state=btn_state)
+        self.btn_update_map.config(state=btn_state)
+
     def on_model_change(self, event=None):
         model_name = self.cmb_model.get()
         print(f"[DEBUG] Modello selezionato: {model_name}")
@@ -394,6 +408,23 @@ class GRIB2DownloaderGUI:
 
             self.set_widgets_state("disabled")
             self.draw_bbox_on_map()
+        #modifica GFS herbie
+        elif "Herbie" in model_name:
+            self.set_widgets_state("normal")
+            self.ent_start_h.delete(0, tk.END)
+            self.ent_start_h.insert(0, "-18")
+            self.ent_end_h.delete(0, tk.END)
+            self.ent_end_h.insert(0, "120")
+            self.ent_step_h.delete(0, tk.END)
+            self.ent_step_h.insert(0, "3")
+            # Prima del download Herbie scarica il globo intero: disabilita la selezione area
+            # (se esiste già un file scaricato, la lascia attiva per ritagliare subito)
+            if self.last_downloaded_file and os.path.exists(self.last_downloaded_file):
+                self.set_area_widgets_state("normal")
+            else:
+                self.set_area_widgets_state("disabled")
+            self.draw_bbox_on_map()
+
         else:
             self.set_widgets_state("normal")
             self.ent_start_h.delete(0, tk.END)
@@ -700,6 +731,15 @@ class GRIB2DownloaderGUI:
                     progress_callback=update_progress,
                     status_callback=update_status,
                 )
+            elif "Herbie" in selected_model:
+                downloaded_buffers, missing_steps = GfsHerbieDownloader.download_gfs_herbie(
+                    start_h=start_h,
+                    end_h=end_h,
+                    step_h=step_h,
+                    selected_vars=selected_vars,
+                    progress_callback=update_progress,
+                    status_callback=update_status,
+                )
             elif "GFS" in selected_model:
                 downloaded_buffers, missing_steps = GfsDownloader.download_gfs(
                     north=north,
@@ -747,7 +787,11 @@ class GRIB2DownloaderGUI:
                 self.root.after(0, lambda: self.btn_xygrib.config(state=tk.NORMAL))
                 #abilitazione bottone a fine download per VORTEX
                 self.root.after(0, lambda: self.btn_vortex.config(state=tk.NORMAL))
+
                 print(f"[DEBUG] Download completato e salvato in {out_path} ({size_mb:.2f} MB)")
+
+                if "Herbie" in selected_model:
+                    self.root.after(0, lambda: self.set_area_widgets_state("normal"))
 
                 if missing_steps:
                     n_missing = len(missing_steps)
@@ -791,112 +835,6 @@ class GRIB2DownloaderGUI:
         finally:
             self.root.after(0, lambda: self.btn_download.config(state=tk.NORMAL))
 
-    #Nuovo modulo per aprire VORTEX
-    def apri_in_vortex(self):
-        """
-        Apre il visualizzatore scientifico Vortex in una finestra indipendente (Toplevel).
-        Le dipendenze pesanti (Cartopy/Xarray) vengono caricate qui al volo solo al click.
-        """
-        if not self.last_downloaded_file or not os.path.exists(self.last_downloaded_file):
-            messagebox.showerror(
-                "Errore File", "Nessun file GRIB2 disponibile da visualizzare in Vortex."
-            )
-            return
-
-        try:
-            print(f"[DEBUG] Avvio Vortex Analyzer per: {self.last_downloaded_file}")
-            self.lbl_status.config(text="Apertura Vortex Analyzer in corso...", foreground="blue")
-            self.root.update_idletasks()
-
-            # <-- IMPORT LOCALE (Lazy Loading): Cartopy si carica solo ora!
-            from src.vortex.forecast_player import ForecastPlayerFrame
-
-            vortex_win = tk.Toplevel(self.root)
-            vortex_win.title(f"Vortex Analyzer - {os.path.basename(self.last_downloaded_file)}")
-            vortex_win.geometry("1100x750")
-
-            grib_files = [self.last_downloaded_file]
-
-            player = ForecastPlayerFrame(vortex_win, grib_files)
-            player.pack(fill=tk.BOTH, expand=True)
-
-            self.lbl_status.config(text="Vortex Analyzer attivo in finestra separata.", foreground="green")
-        except Exception as e:
-            print(f"[DEBUG] Errore avvio Vortex: {e}")
-            messagebox.showerror("Errore Avvio Vortex", f"Impossibile avviare Vortex Analyzer:\n{e}")
-            self.lbl_status.config(text="Errore avvio Vortex.", foreground="red")
-
-
-    def apri_in_grads(self):
-        if not self.last_downloaded_file or not os.path.exists(
-            self.last_downloaded_file
-        ):
-            messagebox.showerror(
-                "Errore File", "Nessun file GRIB2 scaricato da visualizzare."
-            )
-            return
-
-        try:
-            print(f"[DEBUG] Invocazione GrADS per {self.last_downloaded_file}")
-            self.lbl_status.config(
-                text="Apertura GrADS in corso...", foreground="blue"
-            )
-            self.root.update_idletasks()
-
-            GradsHandler.visualizza_in_grads(self.last_downloaded_file)
-
-            self.lbl_status.config(
-                text="Display GrADS attivato.", foreground="green"
-            )
-        except subprocess.CalledProcessError as err:
-            err_msg = (
-                err.stderr.decode("utf-8", errors="ignore")
-                if err.stderr
-                else str(err)
-            )
-            print(f"[DEBUG] Errore g2ctl/gribmap: {err_msg}")
-            messagebox.showerror(
-                "Errore GrADS Processing",
-                f"Errore durante l'esecuzione di g2ctl o gribmap.\n\nDettaglio:\n{err_msg}",
-            )
-            self.lbl_status.config(
-                text="Errore preparazione GrADS.", foreground="red"
-            )
-        except Exception as e:
-            print(f"[DEBUG] Errore avvio GrADS: {e}")
-            messagebox.showerror(
-                "Errore Avvio", f"Impossibile avviare GrADS:\n{e}"
-            )
-            self.lbl_status.config(text="Errore GrADS.", foreground="red")
-
-    def apri_in_xygrib(self):
-        if not self.last_downloaded_file or not os.path.exists(
-            self.last_downloaded_file
-        ):
-            messagebox.showerror(
-                "Errore File", "Nessun file GRIB2 scaricato da visualizzare."
-            )
-            return
-
-        try:
-            print(f"[DEBUG] Invocazione XyGrib per {self.last_downloaded_file}")
-            self.lbl_status.config(
-                text="Apertura in XyGrib...", foreground="blue"
-            )
-            self.root.update_idletasks()
-
-            XyGribHandler.apri_in_xygrib(self.last_downloaded_file)
-
-            self.lbl_status.config(
-                text="XyGrib avviato.", foreground="green"
-            )
-        except Exception as e:
-            print(f"[DEBUG] Errore avvio XyGrib: {e}")
-            messagebox.showerror(
-                "Errore XyGrib", f"Impossibile avviare XyGrib:\n{e}"
-            )
-            self.lbl_status.config(text="Errore XyGrib.", foreground="red")
-
     def save_current_settings(self, show_feedback=False):
         model_name = self.cmb_model.get()
         selected_vars = [
@@ -928,6 +866,14 @@ class GRIB2DownloaderGUI:
                 text="Impostazioni salvate con successo!", foreground="green"
             )
             print("[DEBUG] Configurazione salvata manualmente dall'utente.")
+    def apri_in_vortex(self):
+        ViewerLauncher.open_vortex(self)
+
+    def apri_in_grads(self):
+        ViewerLauncher.open_grads(self)
+
+    def apri_in_xygrib(self):
+        ViewerLauncher.open_xygrib(self)
 
     def on_closing(self):
         self.save_current_settings(show_feedback=False)
