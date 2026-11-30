@@ -1,5 +1,5 @@
-# Weather GRIB2 Downloader v4.0
-## Automated Subregion Extraction with GFS, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
+# Weather GRIB2 Downloader v4.1
+## Automated Subregion Extraction with GFS, AIGFS, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
