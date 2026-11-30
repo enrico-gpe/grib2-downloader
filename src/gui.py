@@ -55,7 +55,7 @@ from .download_gfs_ww3 import GfsWw3Downloader
 #integrazione librerie esterne
 from .download_gfs_herbie import GfsHerbieDownloader
 from .viewer_launcher import ViewerLauncher
-
+from .download_aigfs_herbie import AIGFS_VARS, AigfsHerbieDownloader
 
 class GRIB2DownloaderGUI:
 
@@ -163,6 +163,7 @@ class GRIB2DownloaderGUI:
             values=[
                 "GFS (NOAA NOMADS)",
                 "GFS (Herbie Cloud)",
+                "AIGFS (Herbie Cloud)",
                 "WW3 (NOAA WaveWatch III)",
                 "ICON-EU (DWD OpenData)",
                 "GFS + WW3 (Atmosfera & Onde)"  # <-- NUOVO MODELLO AGGIUNTO
@@ -416,7 +417,7 @@ class GRIB2DownloaderGUI:
             self.ent_end_h.delete(0, tk.END)
             self.ent_end_h.insert(0, "120")
             self.ent_step_h.delete(0, tk.END)
-            self.ent_step_h.insert(0, "3")
+            self.ent_step_h.insert(0, "6" if "AIGFS" in model_name else "3")
             # Prima del download Herbie scarica il globo intero: disabilita la selezione area
             # (se esiste già un file scaricato, la lascia attiva per ritagliare subito)
             if self.last_downloaded_file and os.path.exists(self.last_downloaded_file):
@@ -453,9 +454,35 @@ class GRIB2DownloaderGUI:
             "Total Precip (APCP sfc)", "CAPE (Surface)", "CIN (Surface)",
             "10m Wind Vector (UGRD/VGRD)", "Surface Wind Gust (GUST)"
         ]
+        # 1. AIGFS (Herbie Cloud) -> va PRIMA del controllo "GFS" perché "GFS" è sottostringa di "AIGFS"
+        if "AIGFS" in model_name:
+            saved_key = "selected_vars_aigfs"
+            saved_vars = self.config.get(saved_key, None)
 
-        # 1. GFS singolo (esclude GFS + WW3)
-        if "GFS" in model_name and "WW3" not in model_name:
+            for tab_key, tab_title in [("surface", "🌐 Superficie"), ("quota", "☁️ Quota")]:
+                tab_frame = ttk.Frame(self.vars_notebook, padding=5)
+                self.vars_notebook.add(tab_frame, text=f" {tab_title} ")
+                self.tabs[tab_key] = tab_frame
+
+            for name, val in AIGFS_VARS.items():
+                initial_val = (
+                    True if saved_vars is None or len(saved_vars) == 0 else (name in saved_vars)
+                )
+                var = tk.BooleanVar(value=initial_val)
+                self.var_checks[name] = var
+
+                if isinstance(val, tuple):
+                    is_surface = (val[0] == "sfc")
+                else:
+                    # Tutto ciò che non ha un livello isobarico (mb o hPa) va in Superficie
+                    is_quota = any(lvl in name.lower() or lvl in val.lower() for lvl in ["mb", "hpa", ":500:", ":700:", ":850:"])
+                    is_surface = not is_quota
+
+                parent = self.tabs["surface"] if is_surface else self.tabs["quota"]
+                chk = ttk.Checkbutton(parent, text=name, variable=var)
+                chk.pack(anchor="w", pady=1)
+        # 2. GFS singolo (esclude GFS + WW3)
+        elif "GFS" in model_name and "WW3" not in model_name:
             saved_key = "selected_vars_gfs"
             saved_vars = self.config.get(saved_key, None)
 
@@ -474,7 +501,7 @@ class GRIB2DownloaderGUI:
                 chk = ttk.Checkbutton(parent, text=name, variable=var)
                 chk.pack(anchor="w", pady=1)
 
-        # 2. WW3 singolo
+        # 3. WW3 singolo
         elif "WW3" in model_name and "GFS" not in model_name:
             saved_key = "selected_vars_ww3"
             saved_vars = self.config.get(saved_key, None)
@@ -492,7 +519,7 @@ class GRIB2DownloaderGUI:
                 chk = ttk.Checkbutton(self.tabs["wave"], text=name, variable=var)
                 chk.pack(anchor="w", pady=1)
 
-        # 3. ICON-EU
+        # 4. ICON-EU
         elif "ICON-EU" in model_name:
             saved_key = "selected_vars_icon"
             saved_vars = self.config.get(saved_key, None)
@@ -510,7 +537,7 @@ class GRIB2DownloaderGUI:
                 chk = ttk.Checkbutton(self.tabs["surface"], text=name, variable=var)
                 chk.pack(anchor="w", pady=1)
 
-        # 4. GFS + WW3 (Modello combinato Atmosfera & Onde)
+        # 5. GFS + WW3 (Modello combinato Atmosfera & Onde)
         elif "GFS + WW3" in model_name:
             saved_key = "selected_vars_gfs_ww3"
             saved_vars = self.config.get(saved_key, None)
@@ -731,6 +758,15 @@ class GRIB2DownloaderGUI:
                     progress_callback=update_progress,
                     status_callback=update_status,
                 )
+            elif "AIGFS" in selected_model:
+                downloaded_buffers, missing_steps = AigfsHerbieDownloader.download_aigfs_herbie(
+                    start_h=start_h,
+                    end_h=end_h,
+                    step_h=step_h,
+                    selected_vars=selected_vars,
+                    progress_callback=update_progress,
+                    status_callback=update_status,
+                )
             elif "Herbie" in selected_model:
                 downloaded_buffers, missing_steps = GfsHerbieDownloader.download_gfs_herbie(
                     start_h=start_h,
@@ -799,11 +835,11 @@ class GRIB2DownloaderGUI:
                     missing_msg = (
                         f"{n_missing} step di previsione non sono stati scaricati\n"
                         f"(probabile run non ancora pubblicata dal server).\n\n"
-                        f"Step mancanti: da +{h_min}h a +{h_max}h.\n\n"
+                        f"Step mancanti: da {h_min:+d}h a {h_max:+d}h.\n\n"
                         f"Il file è incompleto:\n{out_path}"
                     )
                     self.root.after(0, lambda: self.lbl_status.config(
-                        text=f"Completato con {n_missing} step mancanti (da +{h_min}h a +{h_max}h)",
+                        text=f"Completato con {n_missing} step mancanti (da {h_min:+d}h a {h_max:+d}h)",
                         foreground="orange",
                     ))
                     self.root.after(0, lambda: messagebox.showwarning(
@@ -840,8 +876,9 @@ class GRIB2DownloaderGUI:
         selected_vars = [
             name for name, is_sel in self.var_checks.items() if is_sel.get()
         ]
-
-        if "GFS" in model_name:
+        if "AIGFS" in model_name:
+            self.config["selected_vars_aigfs"] = selected_vars
+        elif "GFS" in model_name:
             self.config["selected_vars_gfs"] = selected_vars
         elif "WW3" in model_name:
             self.config["selected_vars_ww3"] = selected_vars
