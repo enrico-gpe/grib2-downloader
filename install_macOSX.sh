@@ -6,7 +6,7 @@ set -e
 INSTALL_DIR="$HOME/grib2-downloader"
 REPO_URL="https://github.com/enrico-gpe/grib2-downloader.git"
 
-echo "=== Configurazione GFS/ICON-EU Downloader per macOS ==="
+echo "=== Configurazione Weather GRIB2 Downloader per macOS ==="
 
 # 1. Controllo rigoroso di Homebrew (senza installazione automatica)
 if ! command -v brew &> /dev/null; then
@@ -21,6 +21,9 @@ if ! command -v brew &> /dev/null; then
     echo ""
     exit 1
 fi
+
+BREW_PREFIX="$(brew --prefix)"
+BREW_PYTHON="$BREW_PREFIX/bin/python3"
 
 # 2. Clona o aggiorna il repository da GitHub
 if [ -d "$INSTALL_DIR" ]; then
@@ -38,16 +41,30 @@ echo "[*] Aggiornamento Homebrew e installazione dipendenze (eccodes, python3)..
 brew update
 brew install eccodes python3
 
-# 4. Configurazione dell'ambiente virtuale Python (venv)
-echo "[*] Configurazione dell'ambiente virtuale Python..."
-if [ ! -d "venv" ]; then
-    python3 -m venv venv
-    echo "[+] Venv creato con successo."
-else
-    echo "[*] Venv già esistente."
+# Verifica che il binario Python di Homebrew sia presente
+if [ ! -x "$BREW_PYTHON" ]; then
+    echo "[!] ERRORE: Impossibile trovare Python in $BREW_PYTHON"
+    exit 1
 fi
 
-# 5. Installazione delle librerie Python
+# 4. Configurazione e autoriparazione dell'ambiente virtuale Python (venv)
+echo "[*] Configurazione dell'ambiente virtuale Python..."
+if [ -d "venv" ]; then
+    # Controlla se il venv esistente funziona ancora o se si è rotto dopo un brew upgrade
+    if ! venv/bin/python3 --version &> /dev/null; then
+        echo "[!] Rilevato venv obsoleto o rotto (probabile aggiornamento Python). Ricreazione in corso..."
+        rm -rf venv
+    fi
+fi
+
+if [ ! -d "venv" ]; then
+    "$BREW_PYTHON" -m venv venv
+    echo "[+] Venv creato con successo utilizzando $BREW_PYTHON."
+else
+    echo "[*] Venv esistente verificato e funzionante."
+fi
+
+# 5. Installazione e aggiornamento delle librerie Python
 echo "[*] Installazione delle librerie Python da requirements.txt..."
 source venv/bin/activate
 pip install --upgrade pip
