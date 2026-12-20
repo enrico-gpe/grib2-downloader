@@ -18,3 +18,4 @@ settings.json
 
 # --- Sviluppo Viewer (file temporanei o in lavorazione) ---
 # (aggiungi qui eventuali pattern o cartelle di staging per il viewer)
+test_cfs_data/
