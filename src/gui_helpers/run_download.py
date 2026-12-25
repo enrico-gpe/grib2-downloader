@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from src.download_cfs_herbie import CFS_DEFAULT_VARS, download_cfs_time_series
+from ..download_cfs_monthly_herbie import download_cfs_monthly_means
 
 # import adeguati al percorso del progetto:
 
@@ -28,6 +29,14 @@ def _extract_cfs_codes(selected_vars):
             codes.append(match.group(1))
     return codes
 
+def _extract_cfs_monthly_kinds(selected_vars):
+    """Estrae i codici prodotto CFSv2 monthly_means ('pgbf', 'flxf') dalle etichette della GUI."""
+    kinds = []
+    for label in selected_vars:
+        match = re.search(r"\((pgbf|flxf)\)\s*$", label)
+        if match:
+            kinds.append(match.group(1))
+    return kinds or ["pgbf"]
 
 def run_download(self):
     try:
@@ -107,6 +116,32 @@ def run_download(self):
                 progress_callback=update_progress,
                 status_callback=update_status,
             )
+
+        elif "CFSv2 Monthly" in selected_model:
+            kinds = _extract_cfs_monthly_kinds(selected_vars)
+            # Riusiamo start_h / end_h / step_h come mese iniziale / finale / passo
+            step_m = max(1, step_h)
+            months = list(range(start_h, end_h + 1, step_m))
+
+            cfs_files, missing_steps = download_cfs_monthly_means(
+                months=months,
+                kinds=kinds,
+                member=1,
+                hour=None,
+                save_dir=target_dir,
+                progress_callback=update_progress,
+                status_callback=update_status,
+            )
+
+            # Unisce i file GRIB2 mensili scaricati in out_path
+            if cfs_files:
+                with open(out_path, "wb") as outfile:
+                    for idx, path in enumerate(cfs_files, start=1):
+                        update_status(f"Integrazione mese {idx}/{len(cfs_files)} nel file GRIB2...")
+                        with open(path, "rb") as infile:
+                            while chunk := infile.read(1024 * 1024):
+                                outfile.write(chunk)
+                file_ready = os.path.exists(out_path)
         elif "CFSv2" in selected_model:
             cfs_codes = _extract_cfs_codes(selected_vars)
             total = len(cfs_codes)

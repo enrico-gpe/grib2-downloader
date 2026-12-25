@@ -59,6 +59,32 @@ def update_variable_checkboxes(self):
             chk = ttk.Checkbutton(parent, text=name, variable=var)
             chk.pack(anchor="w", pady=1)
 
+    # 2a. CFSv2 Monthly (Herbie Cloud - Medie mensili pre-calcolate: pgbf / flxf)
+    elif "CFSv2 Monthly" in model_name:
+        saved_key = "selected_vars_cfs_monthly"
+        saved_vars = self.config.get(saved_key, None)
+
+        tab_frame = ttk.Frame(self.vars_notebook, padding=5)
+        self.vars_notebook.add(tab_frame, text=" 📅 Prodotti Mensili ")
+        self.tabs["monthly"] = tab_frame
+
+        monthly_products = {
+            "pgbf": "Pressione / Quota (37 livelli, 97 var: z, t, u, v, rh, gpa500)",
+            "flxf": "Superficie / Flussi (tmpsfc, tmp2m, prate, soilm, ecc.)",
+        }
+
+        for code, desc in monthly_products.items():
+            label = f"{desc} ({code})"
+            # Default: solo pgbf selezionato
+            if saved_vars is None or len(saved_vars) == 0:
+                initial_val = (code == "pgbf")
+            else:
+                initial_val = (label in saved_vars or code in saved_vars)
+            var = tk.BooleanVar(value=initial_val)
+            self.var_checks[label] = var
+            chk = ttk.Checkbutton(self.tabs["monthly"], text=label, variable=var)
+            chk.pack(anchor="w", pady=1)
+
     # 2. CFSv2 (Herbie Cloud - Climatologico / Agro-meteo / ENSO)
     elif "CFSv2" in model_name:
         saved_key = "selected_vars_cfs"

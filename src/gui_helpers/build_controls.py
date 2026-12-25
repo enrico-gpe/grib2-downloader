@@ -17,6 +17,7 @@ def build_controls(self):
             "GFS (Herbie Cloud)",
             "AIGFS (Herbie Cloud)",
             "CFSv2 (Herbie Cloud)",
+            "CFSv2 Monthly (Herbie Cloud)",  # intergrazione dati monthly
             "WW3 (NOAA WaveWatch III)",
             "ICON-EU (DWD OpenData)",
             "GFS + WW3 (Atmosfera & Onde)",

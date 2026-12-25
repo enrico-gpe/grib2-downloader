@@ -10,6 +10,8 @@ def save_current_settings(self, show_feedback=False):
 
     if "AIGFS" in model_name:
         self.config["selected_vars_aigfs"] = selected_vars
+    elif "CFSv2 Monthly" in model_name:
+        self.config["selected_vars_cfs_monthly"] = selected_vars
     elif "CFSv2" in model_name:
         self.config["selected_vars_cfs"] = selected_vars
     elif "GFS + WW3" in model_name:

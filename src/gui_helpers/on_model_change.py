@@ -28,6 +28,23 @@ def on_model_change(self, event=None):
         self.set_widgets_state("disabled")
         self.draw_bbox_on_map()
 
+    elif "CFSv2 Monthly" in model_name:
+        # CFSv2 monthly_means: medie mensili pre-calcolate (1 file per mese)
+        self.set_widgets_state("normal")
+        self.ent_start_h.delete(0, tk.END)
+        self.ent_start_h.insert(0, "1")  # mese iniziale (es. 1)
+        self.ent_end_h.delete(0, tk.END)
+        self.ent_end_h.insert(0, "3")    # numero mesi (es. 3 -> mesi 1, 2, 3)
+        self.ent_step_h.delete(0, tk.END)
+        self.ent_step_h.insert(0, "1")   # passo in mesi
+
+        # Come gli altri modelli Herbie: download globale prima, crop dopo
+        if self.last_downloaded_file and os.path.exists(self.last_downloaded_file):
+            self.set_area_widgets_state("normal")
+        else:
+            self.set_area_widgets_state("disabled")
+        self.draw_bbox_on_map()
+
     elif "CFSv2" in model_name:
         # CFSv2 time_series: scarica l'intero orizzonte globale (~286 giorni, passo 6h)
         self.set_widgets_state("normal")
