@@ -21,6 +21,7 @@ from ..download_gfs import GFS_VARS
 from ..download_WW3 import WW3_VARS
 from ..download_icon import ICON_VARS
 from ..download_aigfs_herbie import AIGFS_VARS
+from ..download_openmeteo import OPENMETEO_VARS
 
 # Adegua questi percorsi in base a dove sono definiti i dizionari nel tuo progetto
 from src.download_cfs_herbie import CFS_DEFAULT_VARS
@@ -211,4 +212,37 @@ def update_variable_checkboxes(self):
             var = tk.BooleanVar(value=initial_val)
             self.var_checks[name] = var
             chk = ttk.Checkbutton(self.tabs["wave"], text=name, variable=var)
+            chk.pack(anchor="w", pady=1)
+
+    # 7. Open-Meteo (Point CSV) -> tab Superficie/Convezione e Quota (850/500 hPa)
+    elif "Open-Meteo" in model_name:
+        saved_key = "selected_vars_openmeteo"
+        saved_vars = self.config.get(saved_key, None)
+
+        for tab_key, tab_title in [
+            ("surface", "🌐 Superficie"),
+            ("conv", "⚡ Convezione"),
+            ("quota", "☁️ Quota"),
+        ]:
+            tab_frame = ttk.Frame(self.vars_notebook, padding=5)
+            self.vars_notebook.add(tab_frame, text=f" {tab_title} ")
+            self.tabs[tab_key] = tab_frame
+
+        conv_codes = {"cape", "convective_inhibition", "lifted_index", "freezing_level_height"}
+
+        for label, code in OPENMETEO_VARS.items():
+            initial_val = (
+                True if saved_vars is None or len(saved_vars) == 0 else (label in saved_vars or code in saved_vars)
+            )
+            var = tk.BooleanVar(value=initial_val)
+            self.var_checks[label] = var
+
+            if code in conv_codes:
+                parent = self.tabs["conv"]
+            elif "hPa" in code:
+                parent = self.tabs["quota"]
+            else:
+                parent = self.tabs["surface"]
+
+            chk = ttk.Checkbutton(parent, text=label, variable=var)
             chk.pack(anchor="w", pady=1)

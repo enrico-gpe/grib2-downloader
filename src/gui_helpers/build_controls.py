@@ -37,6 +37,7 @@ def build_controls(self):
             "WW3 (NOAA WaveWatch III)",
             "ICON-EU (DWD OpenData)",
             "GFS + WW3 (Atmosfera & Onde)",
+            "Open-Meteo (Point CSV)",
         ],
         state="readonly",
     )

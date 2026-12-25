@@ -32,6 +32,8 @@ from ..download_gfs_ww3 import GfsWw3Downloader
 from ..download_WW3 import Ww3Downloader
 from ..download_icon import IconEuDownloader
 
+# Import downloader Open-Meteo puntiforme (CSV)
+from ..download_openmeteo import OpenMeteoDownloader
 
 def _extract_cfs_codes(selected_vars):
     """Estrae i codici variabile CFSv2 (es. 'z500') dalle etichette della GUI."""
@@ -69,9 +71,16 @@ def run_download(self):
         if not os.path.exists(target_dir):
             os.makedirs(target_dir, exist_ok=True)
 
+       # Estensione .csv per Open-Meteo, .grb2 per tutti gli altri modelli
         output_filename = self.ent_out_name.get().strip()
-        if not output_filename.endswith(".grb2"):
-            output_filename += ".grb2"
+        if "Open-Meteo" in selected_model:
+            if output_filename.endswith(".grb2"):
+                output_filename = output_filename[:-5]
+            if not output_filename.endswith(".csv"):
+                output_filename += ".csv"
+        else:
+            if not output_filename.endswith(".grb2"):
+                output_filename += ".grb2"
 
         out_path = os.path.join(target_dir, output_filename)
 
@@ -216,6 +225,23 @@ def run_download(self):
                 progress_callback=update_progress,
                 status_callback=update_status,
             )
+
+        # Download puntiforme Open-Meteo -> usa North=Lat, West=Lon, end_h=giorni (1-16)
+        elif "Open-Meteo" in selected_model:
+            forecast_days = max(1, min(16, end_h))
+            info = OpenMeteoDownloader.download_point_csv(
+                lat=north,
+                lon=west,
+                selected_vars=selected_vars,
+                out_path=out_path,
+                forecast_days=forecast_days,
+                progress_callback=update_progress,
+                status_callback=update_status,
+            )
+            file_ready = os.path.exists(out_path)
+            if file_ready:
+                update_status(f"CSV pronto: {info['rows']} righe (quota {info['elevation']} m)")
+
         else:  # ICON-EU
             downloaded_buffers, missing_steps = IconEuDownloader.download_icon_eu(
                 selected_vars=selected_vars,

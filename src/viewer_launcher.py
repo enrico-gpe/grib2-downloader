@@ -62,6 +62,19 @@ class ViewerLauncher:
 
         try:
             target_file = cls._prepare_target_file(gui)
+            # Se il file è un CSV puntiforme (Open-Meteo), apre la tabella meteo invece di Cartopy/GRIB2
+            if target_file.lower().endswith(".csv"):
+                from .vortex.csv_table_viewer import CsvTableFrame
+
+                vortex_win = tk.Toplevel(gui.root)
+                vortex_win.title(f"Vortex Analyzer - Tabella Meteo ({os.path.basename(target_file)})")
+                vortex_win.geometry("1050x600")
+
+                table_view = CsvTableFrame(vortex_win, target_file)
+                table_view.pack(fill=tk.BOTH, expand=True)
+
+                gui.lbl_status.config(text="Tabella meteo Open-Meteo aperta.", foreground="green")
+                return
             print(f"[DEBUG] Avvio Vortex Analyzer per: {target_file}")
             gui.lbl_status.config(text="Apertura Vortex Analyzer in corso...", foreground="blue")
             gui.root.update_idletasks()
@@ -84,6 +97,14 @@ class ViewerLauncher:
 
     @classmethod
     def open_grads(cls, gui):
+        # GrADS e XyGrib supportano solo file GRIB2
+        if gui.last_downloaded_file.lower().endswith(".csv"):
+            messagebox.showinfo(
+                "Formato non supportato",
+                "GrADS/XyGrib leggono solo file GRIB2. Usa Vortex Analyzer per visualizzare la tabella CSV.",
+            )
+            return
+
         """Prepara il file (eventualmente ritagliato) e lo apre in GrADS."""
         if not gui.last_downloaded_file or not os.path.exists(gui.last_downloaded_file):
             messagebox.showerror(
@@ -119,6 +140,13 @@ class ViewerLauncher:
 
     @classmethod
     def open_xygrib(cls, gui):
+        # GrADS e XyGrib supportano solo file GRIB2
+        if gui.last_downloaded_file.lower().endswith(".csv"):
+            messagebox.showinfo(
+                "Formato non supportato",
+                "GrADS/XyGrib leggono solo file GRIB2. Usa Vortex Analyzer per visualizzare la tabella CSV.",
+            )
+            return
         """Prepara il file (eventualmente ritagliato) e lo apre in XyGrib."""
         if not gui.last_downloaded_file or not os.path.exists(gui.last_downloaded_file):
             messagebox.showerror(

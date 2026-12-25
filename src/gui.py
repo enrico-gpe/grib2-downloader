@@ -42,8 +42,13 @@ from .gui_helpers.save_current_settings import save_current_settings
 #nuove librerie necessarie per visualizzatore
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+# Toolbar nativa Matplotlib per zoom, pan e reset vista sulla mappa
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
+# Lettura offline shapefile Natural Earth per le città (con filtro abitanti POP_MAX)
+import cartopy.io.shapereader as shpreader
+
 #######################
 
 
@@ -137,6 +142,16 @@ class GRIB2DownloaderGUI:
         # Popola subito le variabili all'avvio in base al modello salvato
         self.update_variable_checkboxes()
 
+        # Allinea subito l'etichetta del bottone mappa se all'avvio è già selezionato Open-Meteo
+        if "Open-Meteo" in self.cmb_model.get():
+            self.btn_select_map.config(text="💧 Seleziona Punto (1 Click)")
+            self.ent_south.config(state="disabled")
+            self.ent_east.config(state="disabled")
+            current_name = self.ent_out_name.get().strip()
+            if current_name.endswith(".grb2"):
+                self.ent_out_name.delete(0, tk.END)
+                self.ent_out_name.insert(0, current_name[:-5] + ".csv")
+
         # Salva automaticamente la configurazione alla chiusura
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
 
@@ -229,6 +244,39 @@ class GRIB2DownloaderGUI:
         self.canvas_map = FigureCanvasTkAgg(self.fig, master=self.right_frame)
         self.canvas_map.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
 
+        # Toolbar zoom/pan/reset sopra l'attribution
+        self.map_toolbar = NavigationToolbar2Tk(self.canvas_map, self.right_frame)
+        self.map_toolbar.update()
+
+        # Barra livelli mappa (checkbox offline + filtro città per abitanti)
+        layers_bar = ttk.Frame(self.right_frame, padding=(4, 2))
+        layers_bar.pack(side=tk.TOP, fill=tk.X)
+
+        self.var_show_borders = tk.BooleanVar(value=True)
+        self.var_show_lakes = tk.BooleanVar(value=True)
+        self.var_show_rivers = tk.BooleanVar(value=True)
+        self.var_show_cities = tk.BooleanVar(value=True)
+        self.var_city_pop = tk.StringVar(value="5M+")
+
+        ttk.Checkbutton(layers_bar, text="Confini", variable=self.var_show_borders, command=self.redraw_map).pack(side=tk.LEFT, padx=4)
+        ttk.Checkbutton(layers_bar, text="Laghi", variable=self.var_show_lakes, command=self.redraw_map).pack(side=tk.LEFT, padx=4)
+        ttk.Checkbutton(layers_bar, text="Fiumi", variable=self.var_show_rivers, command=self.redraw_map).pack(side=tk.LEFT, padx=4)
+        ttk.Checkbutton(layers_bar, text="Città", variable=self.var_show_cities, command=self.redraw_map).pack(side=tk.LEFT, padx=4)
+
+        ttk.Label(layers_bar, text="Min abitanti:").pack(side=tk.LEFT, padx=(8, 2))
+        cmb_pop = ttk.Combobox(
+            layers_bar,
+            textvariable=self.var_city_pop,
+            values=["50k+", "100k+", "500k+", "1M+", "3M+", "5M+"],
+            width=7,
+            state="readonly",
+        )
+        cmb_pop.pack(side=tk.LEFT)
+        cmb_pop.bind("<<ComboboxSelected>>", lambda e: self.redraw_map())
+
+        self._cities_cache = None
+
+
         # Attribution obbligatoria Natural Earth / Cartopy
         self.lbl_attribution = ttk.Label(
             self.right_frame,
@@ -241,55 +289,173 @@ class GRIB2DownloaderGUI:
         self.canvas_map.mpl_connect('button_press_event', self.on_map_click)
         self.redraw_map()
 
+    # Helper per caricare una sola volta le città Natural Earth offline in memoria
+    # Carica lo shapefile città (in cartopy_cache) con avviso in barra di stato
+
+    def _get_cities_data(self):
+        if self._cities_cache is None:
+            if hasattr(self, "lbl_status"):
+                self.lbl_status.config(
+                    text="Caricamento/download dataset città (Natural Earth)...",
+                    foreground="blue",
+                )
+                self.root.update_idletasks()
+            shp_path = shpreader.natural_earth(
+                resolution="10m", category="cultural", name="populated_places"
+            )
+            reader = shpreader.Reader(shp_path)
+            self._cities_cache = [
+                (
+                    rec.geometry.x,
+                    rec.geometry.y,
+                    rec.attributes.get("NAME", ""),
+                    rec.attributes.get("POP_MAX", 0) or 0,
+                )
+                for rec in reader.records()
+            ]
+            if hasattr(self, "lbl_status"):
+                self.lbl_status.config(text="Mappa pronta.", foreground="green")
+        return self._cities_cache
+
+    # Ridisegna mappa mantenendo lo zoom, con livelli configurabili e città offline
     def redraw_map(self):
-        """Disegna il globo intero e sovrappone il rettangolo del Bounding Box."""
+        """Disegna la mappa offline con livelli attivabili, confini nitidi e città filtrate."""
+        # Salva lo zoom corrente se la mappa è già stata disegnata
+        had_axes = hasattr(self, "ax") and self.ax.has_data()
+        prev_xlim = self.ax.get_xlim() if had_axes else None
+        prev_ylim = self.ax.get_ylim() if had_axes else None
+
         self.ax.clear()
 
-        # Sfondo globale Natural Earth
-        self.ax.add_feature(cfeature.LAND, facecolor='#f2f2f0')
-        self.ax.add_feature(cfeature.OCEAN, facecolor='#d0e1f9')
-        self.ax.add_feature(cfeature.COASTLINE, edgecolor='black', linewidth=0.4)
-        self.ax.add_feature(cfeature.BORDERS, linestyle='--', edgecolor='gray', linewidth=0.3)
+        # Sfondo base pulito
+        self.ax.add_feature(cfeature.LAND, facecolor="#f4f3ef")
+        self.ax.add_feature(cfeature.OCEAN, facecolor="#cde0f5")
 
-        # Mappa di partenza: Intero Globo
-        self.ax.set_global()
+        if self.var_show_lakes.get():
+            self.ax.add_feature(
+                cfeature.LAKES, facecolor="#9cc2eb", edgecolor="#4f86c6", linewidth=0.35
+            )
+        if self.var_show_rivers.get():
+            self.ax.add_feature(
+                cfeature.RIVERS, edgecolor="#3b82c4", linewidth=0.55, zorder=2
+            )
 
+        self.ax.add_feature(cfeature.COASTLINE, edgecolor="#222222", linewidth=0.5, zorder=3)
+
+        if self.var_show_borders.get():
+            # Confini ben distinti dai fiumi: scuri, tratteggiati e più spessi
+            self.ax.add_feature(
+                cfeature.BORDERS, linestyle="-", edgecolor="#333333", linewidth=0.9, zorder=3
+            )
+
+        # Ripristina zoom oppure mostra il globo intero al primo avvio
+        if prev_xlim and prev_ylim and (prev_xlim != (0.0, 1.0)):
+            self.ax.set_xlim(prev_xlim)
+            self.ax.set_ylim(prev_ylim)
+        else:
+            self.ax.set_global()
+
+        # Città filtrate per numero minimo di abitanti e visibili nell'inquadratura
+        if self.var_show_cities.get():
+            pop_thresholds = {
+                "50k+": 50_000,
+                "100k+": 100_000,
+                "500k+": 500_000,
+                "1M+": 1_000_000,
+                "3M+": 3_000_000,
+                "5M+": 5_000_000,
+            }
+            min_pop = pop_thresholds.get(self.var_city_pop.get(), 3_000_000)
+            xmin, xmax = self.ax.get_xlim()
+            ymin, ymax = self.ax.get_ylim()
+
+            for lon, lat, name, pop in self._get_cities_data():
+                if pop >= min_pop and xmin <= lon <= xmax and ymin <= lat <= ymax:
+                    self.ax.plot(
+                        lon, lat, marker="o", markersize=2.8,
+                        color="#222222", transform=ccrs.PlateCarree(),
+                        zorder=4, clip_on=True,
+                    )
+                    self.ax.text(
+                        lon + 0.08, lat + 0.06, name,
+                        fontsize=7, color="#1a1a1a",
+                        transform=ccrs.PlateCarree(),
+                        zorder=4, clip_on=True,
+                    )
+
+        model_name = self.cmb_model.get()
         try:
             north = float(self.ent_north.get())
-            south = float(self.ent_south.get())
             west = float(self.ent_west.get())
-            east = float(self.ent_east.get())
 
-            # Disegna il rettangolo dell'area di interesse selezionata sul globo
-            self.ax.plot([west, east, east, west, west], [north, north, south, south, north],
-                         color='red', linewidth=1.5, transform=ccrs.PlateCarree())
-            self.ax.fill([west, east, east, west, west], [north, north, south, south, north],
-                         color='red', alpha=0.2, transform=ccrs.PlateCarree())
+            if "Open-Meteo" in model_name:
+                self.ax.plot(
+                    west, north, marker="o", markersize=8,
+                    color="#0066cc", markeredgecolor="white", markeredgewidth=1.2,
+                    transform=ccrs.PlateCarree(), zorder=5,
+                )
+            else:
+                south = float(self.ent_south.get())
+                east = float(self.ent_east.get())
+                # SOLO bordo rosso senza fill rosa, così non sporca la mappa quando si zooma
+                self.ax.plot(
+                    [west, east, east, west, west],
+                    [north, north, south, south, north],
+                    color="#d62828", linewidth=1.6, transform=ccrs.PlateCarree(), zorder=5,
+                )
         except ValueError:
             pass
 
-        self.ax.gridlines(draw_labels=True, linestyle=':', alpha=0.3, dms=True)
+        self.ax.gridlines(draw_labels=True, linestyle=":", alpha=0.35, dms=True)
         self.canvas_map.draw()
-        print("[DEBUG] Mappa globale offline ridisegnata.")
 
+    # Disattiva automaticamente zoom/pan sulla toolbar quando si avvia la selezione su mappa
     def enable_map_selection(self):
-        if "ICON-EU" in self.cmb_model.get():
+        if hasattr(self, "map_toolbar"):
+            if self.map_toolbar.mode == "zoom rect":
+                self.map_toolbar.zoom()
+            elif self.map_toolbar.mode == "pan/zoom":
+                self.map_toolbar.pan()
+            self.map_toolbar.mode = ""
+
+        model_name = self.cmb_model.get()
+        if "ICON-EU" in model_name:
             return
-        self.click_step = 1
         self.click_coords.clear()
-        self.btn_select_map.config(text="Click 1/2: Seleziona Nord-Ovest")
-        self.lbl_status.config(text="Fai click sulla mappa per l'angolo Nord-Ovest...", foreground="blue")
-        print("[DEBUG] Modalità selezione mappa attivata: Attesa Click 1.")
+        if "Open-Meteo" in model_name:
+            self.click_step = 1
+            self.btn_select_map.config(text="💧 Click 1/1: Seleziona Punto")
+            self.lbl_status.config(text="Fai click sulla mappa per il punto Open-Meteo...", foreground="blue")
+            print("[DEBUG] Modalità pipetta Open-Meteo attivata.")
+        else:
+            self.click_step = 1
+            self.btn_select_map.config(text="Click 1/2: Seleziona Nord-Ovest")
+            self.lbl_status.config(text="Fai click sulla mappa per l'angolo Nord-Ovest...", foreground="blue")
+            print("[DEBUG] Modalità selezione mappa attivata: Attesa Click 1.")
 
     def on_map_click(self, event):
-        """Gestisce i click del mouse sul globo per selezionare il bounding box (Risolto errore event)."""
+        """Gestisce il click singolo (Open-Meteo) o doppio (bounding box) sulla mappa."""
+        # Ignora i click quando è attivo zoom/pan nella toolbar
+        if hasattr(self, "map_toolbar") and self.map_toolbar.mode != "":
+            return
         if event.xdata is None or event.ydata is None:
             return
-        if "ICON-EU" in self.cmb_model.get():
+        model_name = self.cmb_model.get()
+        if "ICON-EU" in model_name:
             return
 
         lon, lat = event.xdata, event.ydata
         print(f"[DEBUG] Click rilevato su mappa: Lat={lat:.2f}, Lon={lon:.2f}")
+
+        # Mantiene l'etichetta 1 Click anche dopo aver selezionato il punto Open-Meteo
+        if "Open-Meteo" in model_name and self.click_step == 1:
+            self.ent_north.delete(0, tk.END); self.ent_north.insert(0, f"{lat:.4f}")
+            self.ent_west.delete(0, tk.END); self.ent_west.insert(0, f"{lon:.4f}")
+            self.click_step = 0
+            self.btn_select_map.config(text="💧 Seleziona Punto (1 Click)")
+            self.lbl_status.config(text=f"Punto Open-Meteo impostato: {lat:.4f}°N, {lon:.4f}°E", foreground="green")
+            self.redraw_map()
+            return
 
         if self.click_step == 1:
             self.click_coords.append((lat, lon))
