@@ -1,3 +1,19 @@
+# Weather GRIB2 Downloader
+# Copyright (C) 2026 Enrico
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 import tkinter as tk
 from tkinter import ttk
 from ..download_cfs_herbie import CFS_DEFAULT_VARS
@@ -57,6 +73,32 @@ def update_variable_checkboxes(self):
 
             parent = self.tabs["surface"] if is_surface else self.tabs["quota"]
             chk = ttk.Checkbutton(parent, text=name, variable=var)
+            chk.pack(anchor="w", pady=1)
+
+    # 2a. CFSv2 Monthly (Herbie Cloud - Medie mensili pre-calcolate: pgbf / flxf)
+    elif "CFSv2 Monthly" in model_name:
+        saved_key = "selected_vars_cfs_monthly"
+        saved_vars = self.config.get(saved_key, None)
+
+        tab_frame = ttk.Frame(self.vars_notebook, padding=5)
+        self.vars_notebook.add(tab_frame, text=" 📅 Prodotti Mensili ")
+        self.tabs["monthly"] = tab_frame
+
+        monthly_products = {
+            "pgbf": "Pressione / Quota (37 livelli, 97 var: z, t, u, v, rh, gpa500)",
+            "flxf": "Superficie / Flussi (tmpsfc, tmp2m, prate, soilm, ecc.)",
+        }
+
+        for code, desc in monthly_products.items():
+            label = f"{desc} ({code})"
+            # Default: solo pgbf selezionato
+            if saved_vars is None or len(saved_vars) == 0:
+                initial_val = (code == "pgbf")
+            else:
+                initial_val = (label in saved_vars or code in saved_vars)
+            var = tk.BooleanVar(value=initial_val)
+            self.var_checks[label] = var
+            chk = ttk.Checkbutton(self.tabs["monthly"], text=label, variable=var)
             chk.pack(anchor="w", pady=1)
 
     # 2. CFSv2 (Herbie Cloud - Climatologico / Agro-meteo / ENSO)

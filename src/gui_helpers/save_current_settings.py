@@ -1,4 +1,19 @@
-# Adegua questo import al percorso del tuo progetto:
+# Weather GRIB2 Downloader
+# Copyright (C) 2026 Enrico
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 
 from ..config_manager import ConfigManager
 
@@ -10,6 +25,8 @@ def save_current_settings(self, show_feedback=False):
 
     if "AIGFS" in model_name:
         self.config["selected_vars_aigfs"] = selected_vars
+    elif "CFSv2 Monthly" in model_name:
+        self.config["selected_vars_cfs_monthly"] = selected_vars
     elif "CFSv2" in model_name:
         self.config["selected_vars_cfs"] = selected_vars
     elif "GFS + WW3" in model_name:
