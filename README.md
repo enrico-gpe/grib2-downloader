@@ -1,5 +1,5 @@
-# Weather GRIB2 Downloader v4.1
-## Automated Subregion Extraction with GFS, AIGFS, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
+# Weather GRIB2 Downloader v4.2
+## Automated Extraction with GFS, AIGFS, CFSv2, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -8,7 +8,7 @@
 [![GrADS](https://img.shields.io/badge/GrADS-Compatible-green.svg)](http://cola.gmu.edu/grads/)
 [![XyGrib](https://img.shields.io/badge/XyGrib-Supported-brightgreen.svg)](https://opengribs.org/)
 
-Weather GRIB2 Downloader v4.0 is a powerful Python GUI application designed to extract subsetted **GFS** (0.25°), **GFS Wave**, and **ICON-EU** weather data in **GRIB2** format. Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
+Weather GRIB2 Downloader v4.2 is a Python GUI application designed to extract **GFS** (0.25°), **AIGFS**, **CFSv2** (`time_series` & `monthly_means`), **WW3**, and **ICON-EU** weather data in **GRIB2** format. Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
 
 ## 🌟 Key Features
 
@@ -16,11 +16,15 @@ Weather GRIB2 Downloader v4.0 is a powerful Python GUI application designed to e
 - **Interactive Bounding Box Selector:** Define your geographic region visually using an intuitive 2-click interface directly on the Cartopy canvas.
 - **Vortex Analyzer Module:** Integrated analytical workspace with a split-pane layout for layer management, time-step exploration, and high-performance weather visualization.
 - **Modular Multi-Model Support:**
-  * **GFS (NOAA NOMADS)**: Multi-step atmospheric data (Surface & Isobaric pressure levels).
-  * **WW3 (NOAA WaveWatch III)**: Dedicated oceanographic and marine wave model (Significant height, wind waves, and full swell partition).
-  * **ICON-EU (DWD)**: Automated download and `.bz2` decompression of high-resolution European model data.
+  - **GFS (NOAA NOMADS & Herbie Cloud):** Multi-step atmospheric data (Surface & Isobaric pressure levels).
+  - **AIGFS (Herbie Cloud):** AI-driven global atmospheric forecasts via AWS/Herbie.
+  - **CFSv2 (Herbie Cloud — `time_series`):** Sub-seasonal global 6-hourly forecasts for extended-range analysis.
+  - **CFSv2 Monthly (Herbie Cloud — `monthly_means`):** Pre-computed monthly climatological means (`pgbf` with 37 pressure levels / 97 variables and `flxf` surface/flux fields).
+  - **WW3 (NOAA WaveWatch III):** Dedicated oceanographic and marine wave model (Significant height, wind waves, and full swell partition).
+  - **ICON-EU (DWD OpenData):** Automated download and `.bz2` decompression of high-resolution European model data.
+  - **GFS + WW3:** Combined atmospheric and wave extraction in a single workflow.
 - **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout based on the active model.
-- **Unified GRIB2 Output:** Concatenates all hourly forecast steps into a single persistent `.grb2` file ready for instant visualization.
+- **Unified GRIB2 Output:** Concatenates all downloaded steps/months into a single persistent `.grb2` file ready for instant visualization.
 - **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for clean spatial analysis.
 - **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
 - **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
@@ -50,17 +54,17 @@ Weather GRIB2 Downloader v4.0 is a powerful Python GUI application designed to e
 
 ---
 
-## 🚀 What's New in Version 3.2.2
+## 🚀 What's New in Version 4.2
 
-### 🛠️ Bug Fixes & Code Cleanups
-- **Direct CTL Loading**: Replaced temporary startup script (`startup.gs`) execution with direct `.ctl` file invocation in GrADS, avoiding console clutter and syntax issues.
-- **Robust Multi-Step Indexing**: Aligned `gribmap` execution parameters (`gribmap -v -i file.ctl 0`) to resolve duplicate GRIB2 record conflicts from NOMADS (e.g., accumulated precipitation fields).
-- **GUI & Handler Stability**: Fixed indentation bugs and scoping issues (`UnboundLocalError`) in `grads_handler.py`.
-- **Console Aesthetics**: Neutralized terminal color override issues on OpenGrADS invocations.
+### 🌐 New Climatological & Sub-Seasonal Models (Herbie Cloud)
+- **CFSv2 `time_series` (`src/download_cfs_herbie.py`):** Added support for global 6-hourly sub-seasonal forecasts via Herbie Cloud.
+- **CFSv2 `monthly_means` (`src/download_cfs_monthly_herbie.py`):** Added dedicated downloader for pre-computed monthly means (`pgbf` and `flxf`), verified directly in GrADS (`360x181`, 37 pressure levels, 97 variables).
+- **Full GUI Integration:** Added `CFSv2 (Herbie Cloud)` and `CFSv2 Monthly (Herbie Cloud)` options with dynamic product/month controls and persistent JSON settings.
 
-### 🌐 Compatibility & Workflow
-- Fully validated seamless 5-day continuous forecast indexing (`Tsize=41`).
-- Preserved run fallback logic (`offset_hours`) for continuity during NOAA GFS update windows.
+### 🛠️ Architecture & Maintenance
+- **Modular GUI Helpers (`src/gui_helpers/`):** Refactored `gui.py` into focused helper modules (`build_controls.py`, `on_model_change.py`, `update_variable_checkboxes.py`, `run_download.py`, `save_current_settings.py`) for better maintainability.
+- **macOS Compatibility:** Enforced Homebrew `python3` path and auto-rebuild of broken `venv`.
+- **Repository Cleanup:** Updated `.gitignore` to exclude temporary test datasets (`test_cfs_data/`).
 
 ---
 
@@ -78,19 +82,14 @@ sudo apt install python3 python3-pip python3-venv python3-tk grads g2ctl xygrib
 sudo dnf install python3 python3-pip python3-tkinter grads xygrib
 
 ```
-
 ## 🚀 Quick Start
-
-### 1. Clone the Repository
-
+1. Clone the Repository
 ```bash
 git clone [https://github.com/enrico-gpe/grib2-downloader.git](https://github.com/enrico-gpe/grib2-downloader.git)
 cd grib2-downloader
-
 ```
 
 ### 2. Set Up Python Virtual Environment (venv)
-
 ```bash
 python3 -m venv venv
 source venv/bin/activate
@@ -100,22 +99,22 @@ pip install -r requirements.txt
 ```
 
 ### 3. Run the Application
-
 ```bash
 python3 main.py
-
 ```
-
 ---
-
 ## 📊 Data Visualization Workflow
 
-Once your download completes (e.g., `custom_weather.grb2`), you can explore the data directly from the application's GUI:
+Once your download completes (e.g., custom_weather.grb2), you can explore the data directly from the application's GUI:
 
-* 📊 **VISUALIZZA IN GRADS:** Automatically runs `g2ctl` and `gribmap`, creates `startup.gs`, and opens the session.
-* 🌍 **APRI IN XYGRIB:** Launches XyGrib and opens the `.grb2` file immediately.
+   * 📊 VISUALIZZA IN GRADS: Automatically runs g2ctl and gribmap, creates descriptor/index files, and opens the session.
 
-> **Note:** GrADS functionality is guaranteed when downloaded from OpenGrADS or compiled with native GRIB2 support; in some Linux distribution packages, `gribmap` may fail to index GRIB2 files properly.
+    * 🌀 APRI IN VORTEX ANALYZER: Opens the downloaded dataset inside the integrated Vortex Analyzer workspace.
+
+    * 🌍 APRI IN XYGRIB: Launches XyGrib and opens the .grb2 file immediately.
+
+>    **Note:** GrADS functionality is guaranteed when downloaded from OpenGrADS or compiled with native GRIB2 support; in some Linux distribution packages, gribmap may fail to index GRIB2 files properly.
+
 
 ---
 
@@ -123,8 +122,9 @@ Once your download completes (e.g., `custom_weather.grb2`), you can explore the 
 
 To launch the downloader quickly from any terminal session, add the function to your shell configuration file:
 
-* **Linux (Bash):** `~/.bashrc`
-* **macOS (Zsh):** `~/.zshrc`
+   * **Linux (Bash):** ~/.bashrc
+
+   * **macOS (Zsh):** ~/.zshrc
 
 ```bash
 function xygrib-downloader() {
@@ -136,14 +136,10 @@ function xygrib-downloader() {
 
 ```
 
-After editing, apply the changes with `source ~/.bashrc` (Linux) or `source ~/.zshrc` (macOS).
-
+After editing, apply the changes with source ~/.bashrc (Linux) or source ~/.zshrc (macOS).
 ---
 
 ### 📄 License
 
-Distributed under the GNU General Public License v3.0 (GNU GPLv3). See the [LICENSE](https://www.google.com/search?q=LICENSE) file for details.
+Distributed under the GNU General Public License v3.0 (GNU GPLv3). See the LICENSE file for details.
 
-```
-
-```
