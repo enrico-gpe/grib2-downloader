@@ -27,7 +27,6 @@ Weather GRIB2 Downloader v4.4 is a Python GUI application designed to extract **
   - **ICON-EU (DWD OpenData):** Automated download and `.bz2` decompression of high-resolution European model data.
   - **GFS + WW3:** Combined atmospheric and wave extraction in a single workflow.
 - **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout, controls, and output file extension (`.grb2` / `.csv`) based on the active model.
-- **Unified GRIB2 Output:** Concatenates all downloaded steps/months into a single persistent `.grb2` file ready for instant visualization.
 - **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for GRIB2 data, plus automatic **CSV → `NETCDF4_CLASSIC`** conversion for Open-Meteo point forecasts with full metadata (`long_name`, `units`, and CF-compliant mapping for all 9 marine variables: `htsgw`, `dirpw`, `perpw`, `swell`, `swdir`, `swper`, `wvhgt`, `wvdir`, `wvper`).
 - **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
 - **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
