@@ -1,21 +1,22 @@
-# Weather GRIB2 Downloader v4.2
-## Automated Extraction with GFS, AIGFS, CFSv2, WW3 & ICON-EU + Vortex Analyzer & Offline Cartopy 🌍📊
+# Weather GRIB2 Downloader v4.3
+## Automated Extraction with GFS, AIGFS, CFSv2, WW3, ICON-EU & Open-Meteo + Vortex Analyzer & Offline Cartopy 🌍📊
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Format](https://img.shields.io/badge/Data-GRIB2-orange.svg)](https://www.wmo.int/)
+[![Format](https://img.shields.io/badge/Data-GRIB2%20%7C%20CSV%20%7C%20NetCDF-orange.svg)](https://www.wmo.int/)
 [![Cartopy](https://img.shields.io/badge/Mapping-Cartopy-success.svg)](https://scitools.org.uk/cartopy/)
 [![GrADS](https://img.shields.io/badge/GrADS-Compatible-green.svg)](http://cola.gmu.edu/grads/)
 [![XyGrib](https://img.shields.io/badge/XyGrib-Supported-brightgreen.svg)](https://opengribs.org/)
 
-Weather GRIB2 Downloader v4.2 is a Python GUI application designed to extract **GFS** (0.25°), **AIGFS**, **CFSv2** (`time_series` & `monthly_means`), **WW3**, and **ICON-EU** weather data in **GRIB2** format. Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
+Weather GRIB2 Downloader v4.3 is a Python GUI application designed to extract **GFS** (0.25°), **AIGFS**, **CFSv2** (`time_series` & `monthly_means`), **WW3**, and **ICON-EU** weather data in **GRIB2** format, as well as ultra-lightweight **Open-Meteo** point forecasts in **CSV** format (with automatic **NetCDF4_CLASSIC** conversion for GrADS). Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
 
 ## 🌟 Key Features
 
 - **Fully Offline Cartopy Mapping:** Global map rendering backed by local Natural Earth data caches (`cartopy_cache/`), guaranteeing zero runtime external dependencies or map tiles network fetching.
-- **Interactive Bounding Box Selector:** Define your geographic region visually using an intuitive 2-click interface directly on the Cartopy canvas.
+- **Interactive Map Selector:** Define your geographic region visually using a 2-click bounding box for gridded models, or a fast 1-click point selector for Open-Meteo CSV forecasts directly on the Cartopy canvas.
 - **Vortex Analyzer Module:** Integrated analytical workspace with a split-pane layout for layer management, time-step exploration, and high-performance weather visualization.
 - **Modular Multi-Model Support:**
+  - **Open-Meteo (Low-Bandwidth Point CSV):** Ultra-lightweight point forecasts downloading only a few kilobytes of data — ideal for slow, limited, or unstable connections (e.g., **sailing/offshore**, **mountain/alpine** environments, or mobile/satellite links). Supports direct model selection from the main dropdown: **Best Match**, **ICON-EU**, **GFS**, and **ECMWF** (`forecast_days` 1–16, hourly step).
   - **GFS (NOAA NOMADS & Herbie Cloud):** Multi-step atmospheric data (Surface & Isobaric pressure levels).
   - **AIGFS (Herbie Cloud):** AI-driven global atmospheric forecasts via AWS/Herbie.
   - **CFSv2 (Herbie Cloud — `time_series`):** Sub-seasonal global 6-hourly forecasts for extended-range analysis.
@@ -23,9 +24,9 @@ Weather GRIB2 Downloader v4.2 is a Python GUI application designed to extract **
   - **WW3 (NOAA WaveWatch III):** Dedicated oceanographic and marine wave model (Significant height, wind waves, and full swell partition).
   - **ICON-EU (DWD OpenData):** Automated download and `.bz2` decompression of high-resolution European model data.
   - **GFS + WW3:** Combined atmospheric and wave extraction in a single workflow.
-- **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout based on the active model.
+- **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout, controls, and output file extension (`.grb2` / `.csv`) based on the active model.
 - **Unified GRIB2 Output:** Concatenates all downloaded steps/months into a single persistent `.grb2` file ready for instant visualization.
-- **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for clean spatial analysis.
+- **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for GRIB2 data, plus automatic **CSV → `NETCDF4_CLASSIC`** conversion for Open-Meteo point forecasts with full metadata (`long_name`, `units`, and model name visible via `q file`).
 - **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
 - **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
 
