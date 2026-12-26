@@ -55,12 +55,32 @@ Weather GRIB2 Downloader v4.3 is a Python GUI application designed to extract **
 
 ---
 
-## 🚀 What's New in Version 4.2
+## 🚀 What's New in Version 4.3
+
+### 📡 Open-Meteo Low-Bandwidth Point Forecasts (CSV)
+Added point-based weather forecast extraction powered by the **Open-Meteo API**, downloading only a few kilobytes of data instead of heavy GRIB2 grids. Ideal for limited, slow, or unstable connections (e.g., **sailing/offshore**, **mountain/alpine** environments, or mobile/satellite links).
+
+### 🎛️ Multi-Model Support (Single Dropdown)
+Select the Open-Meteo model directly from the main model selector without extra UI clutter:
+- **Open-Meteo (Best Match)** → `best_match`
+- **Open-Meteo (ICON-EU)** → `icon_eu`
+- **Open-Meteo (GFS)** → `gfs_seamless`
+- **Open-Meteo (ECMWF)** → `ecmwf_ifs025`
 
 ### 🌐 New Climatological & Sub-Seasonal Models (Herbie Cloud)
 - **CFSv2 `time_series` (`src/download_cfs_herbie.py`):** Added support for global 6-hourly sub-seasonal forecasts via Herbie Cloud.
 - **CFSv2 `monthly_means` (`src/download_cfs_monthly_herbie.py`):** Added dedicated downloader for pre-computed monthly means (`pgbf` and `flxf`), verified directly in GrADS (`360x181`, 37 pressure levels, 97 variables).
 - **Full GUI Integration:** Added `CFSv2 (Herbie Cloud)` and `CFSv2 Monthly (Herbie Cloud)` options with dynamic product/month controls and persistent JSON settings.
+
+### 📊 Automated GrADS Integration (CSV → NetCDF)
+- Automatic conversion from Open-Meteo CSV output to `NETCDF4_CLASSIC` for direct loading in **GrADS**.
+- Includes full metadata (`long_name`, `units`, and the selected model name visible via `q file`).
+
+### 🖥️ GUI & Workflow Improvements
+- Updated `on_model_change` logic to properly prioritize Open-Meteo over legacy ICON-EU GRIB2 handling.
+- Dynamic UI adaptation for Open-Meteo: 1–16 day forecast horizon, 1-click point selection on the offline Cartopy map, and automatic `.csv` output extension.
+- Aligned version strings and debug logs to `v4.3`.
+- Updated `README.md` with documentation for the new low-bandwidth workflow.
 
 ### 🛠️ Architecture & Maintenance
 - **Modular GUI Helpers (`src/gui_helpers/`):** Refactored `gui.py` into focused helper modules (`build_controls.py`, `on_model_change.py`, `update_variable_checkboxes.py`, `run_download.py`, `save_current_settings.py`) for better maintainability.
