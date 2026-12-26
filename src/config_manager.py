@@ -35,6 +35,11 @@ DEFAULT_SETTINGS = {
     "output_file": "custom_weather.grb2",
     "selected_vars_gfs": [],
     "selected_vars_icon": [],
+    "show_borders": False,
+    "show_lakes": False,
+    "show_rivers": False,
+    "show_cities": False,
+    "city_pop": "5M+",
 }
 
 

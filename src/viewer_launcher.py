@@ -97,18 +97,10 @@ class ViewerLauncher:
 
     @classmethod
     def open_grads(cls, gui):
-        # GrADS e XyGrib supportano solo file GRIB2
-        if gui.last_downloaded_file.lower().endswith(".csv"):
-            messagebox.showinfo(
-                "Formato non supportato",
-                "GrADS/XyGrib leggono solo file GRIB2. Usa Vortex Analyzer per visualizzare la tabella CSV.",
-            )
-            return
-
-        """Prepara il file (eventualmente ritagliato) e lo apre in GrADS."""
+        """Prepara il file (eventualmente ritagliato per Herbie o convertito in NetCDF per CSV) e lo apre in GrADS."""
         if not gui.last_downloaded_file or not os.path.exists(gui.last_downloaded_file):
             messagebox.showerror(
-                "Errore File", "Nessun file GRIB2 scaricato da visualizzare."
+                "Errore File", "Nessun file scaricato da visualizzare."
             )
             return
 
@@ -118,7 +110,12 @@ class ViewerLauncher:
             gui.lbl_status.config(text="Apertura GrADS in corso...", foreground="blue")
             gui.root.update_idletasks()
 
-            GradsHandler.visualizza_in_grads(target_file)
+            if target_file.lower().endswith(".csv"):
+                lat = float(gui.ent_north.get().strip() or 0.0)
+                lon = float(gui.ent_west.get().strip() or 0.0)
+                GradsHandler.visualizza_in_grads(target_file, lat=lat, lon=lon)
+            else:
+                GradsHandler.visualizza_in_grads(target_file)
 
             gui.lbl_status.config(text="Display GrADS attivato.", foreground="green")
         except subprocess.CalledProcessError as err:

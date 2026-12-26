@@ -69,7 +69,7 @@ class GRIB2DownloaderGUI:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("Weather GRIB2 Downloader v4.2 (GFS / AIGFS / CFSv2 / WW3 / ICON-EU) + Vortex Analyzer [Beta]")
+        self.root.title("Weather GRIB2 Downloader v4.3 (GFS / AIGFS / CFSv2 / WW3 / ICON-EU) + Vortex Analyzer [Beta]")
         self.root.geometry("1280x850")
 
         # 1. Carica le impostazioni dal file JSON
@@ -145,6 +145,8 @@ class GRIB2DownloaderGUI:
         # Allinea subito l'etichetta del bottone mappa se all'avvio è già selezionato Open-Meteo
         if "Open-Meteo" in self.cmb_model.get():
             self.btn_select_map.config(text="💧 Seleziona Punto (1 Click)")
+            self.btn_download.config(text="Avvia Download CSV")  # <-- usa il nome esatto del tuo bottone/testo
+            self.ent_south.config(state="disabled")
             self.ent_south.config(state="disabled")
             self.ent_east.config(state="disabled")
             current_name = self.ent_out_name.get().strip()
@@ -167,7 +169,7 @@ class GRIB2DownloaderGUI:
         except Exception:
             pass
 
-        print("[DEBUG] Interfaccia v3.2.1 inizializzata correttamente.")
+        print("[DEBUG] Interfaccia v4.3 inizializzata correttamente.")
 
     def _build_controls(self):
         build_controls(self)
@@ -252,11 +254,11 @@ class GRIB2DownloaderGUI:
         layers_bar = ttk.Frame(self.right_frame, padding=(4, 2))
         layers_bar.pack(side=tk.TOP, fill=tk.X)
 
-        self.var_show_borders = tk.BooleanVar(value=True)
-        self.var_show_lakes = tk.BooleanVar(value=True)
-        self.var_show_rivers = tk.BooleanVar(value=True)
-        self.var_show_cities = tk.BooleanVar(value=True)
-        self.var_city_pop = tk.StringVar(value="5M+")
+        self.var_show_borders = tk.BooleanVar(value=self.config.get("show_borders", False))
+        self.var_show_lakes = tk.BooleanVar(value=self.config.get("show_lakes", False))
+        self.var_show_rivers = tk.BooleanVar(value=self.config.get("show_rivers", False))
+        self.var_show_cities = tk.BooleanVar(value=self.config.get("show_cities", False))
+        self.var_city_pop = tk.StringVar(value=self.config.get("city_pop", "5M+"))
 
         ttk.Checkbutton(layers_bar, text="Confini", variable=self.var_show_borders, command=self.redraw_map).pack(side=tk.LEFT, padx=4)
         ttk.Checkbutton(layers_bar, text="Laghi", variable=self.var_show_lakes, command=self.redraw_map).pack(side=tk.LEFT, padx=4)

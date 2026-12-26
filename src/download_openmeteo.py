@@ -66,6 +66,7 @@ class OpenMeteoDownloader:
         out_path,
         forecast_days=7,
         timezone="auto",
+        model="best_match",
         progress_callback=None,
         status_callback=None,
     ):
@@ -101,6 +102,8 @@ class OpenMeteoDownloader:
             "forecast_days": int(max(1, min(16, forecast_days))),
             "timezone": timezone,
         }
+        if model and model != "best_match":
+            params["models"] = model
 
         resp = requests.get(OPENMETEO_API_URL, params=params, timeout=30)
         resp.raise_for_status()
@@ -141,6 +144,7 @@ class OpenMeteoDownloader:
             "lon": data.get("longitude", lon),
             "elevation": data.get("elevation"),
             "timezone": data.get("timezone"),
+            "model": model,
             "columns": columns,
         }
 

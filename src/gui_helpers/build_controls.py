@@ -37,7 +37,10 @@ def build_controls(self):
             "WW3 (NOAA WaveWatch III)",
             "ICON-EU (DWD OpenData)",
             "GFS + WW3 (Atmosfera & Onde)",
-            "Open-Meteo (Point CSV)",
+            "Open-Meteo (Best Match)",
+            "Open-Meteo (ICON-EU)",
+            "Open-Meteo (GFS)",
+            "Open-Meteo (ECMWF)",
         ],
         state="readonly",
     )
@@ -133,12 +136,14 @@ def build_controls(self):
     )
     lbl_time.pack(fill=tk.X, pady=4)
 
-    ttk.Label(lbl_time, text="Ore Passate:").grid(row=0, column=0, sticky="e")
+    self.lbl_start_h = ttk.Label(lbl_time, text="Ore Passate:")
+    self.lbl_start_h.grid(row=0, column=0, sticky="e")
     self.ent_start_h = ttk.Entry(lbl_time, width=6)
     self.ent_start_h.insert(0, self.config.get("start_h", "-18"))
     self.ent_start_h.grid(row=0, column=1, padx=5, pady=2)
 
-    ttk.Label(lbl_time, text="Ore Future:").grid(row=1, column=0, sticky="e")
+    self.lbl_end_h = ttk.Label(lbl_time, text="Ore Future:")
+    self.lbl_end_h.grid(row=1, column=0, sticky="e")
     self.ent_end_h = ttk.Entry(lbl_time, width=6)
     self.ent_end_h.insert(0, self.config.get("end_h", "120"))
     self.ent_end_h.grid(row=1, column=1, padx=5, pady=2)

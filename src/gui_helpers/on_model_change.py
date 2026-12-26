@@ -22,6 +22,11 @@ def on_model_change(self, event=None):
     model_name = self.cmb_model.get()
     # Ripristina l'etichetta standard del bottone mappa per i modelli grigliati
     self.btn_select_map.config(text="📍 Seleziona su Mappa (2 Click)")
+    if hasattr(self, "btn_download"):
+        self.btn_download.config(text="Avvia Download GRIB2")
+
+    if hasattr(self, "lbl_end_h"):
+        self.lbl_end_h.config(text="Ore future:")
 
     # Aggiorna automaticamente l'estensione mostrata nel campo nome file
     current_name = self.ent_out_name.get().strip()
@@ -33,7 +38,29 @@ def on_model_change(self, event=None):
 
     print(f"[DEBUG] Modello selezionato: {model_name}")
 
-    if "ICON-EU" in model_name:
+    # Open-Meteo puntiforme (CSV): orizzonte 1-16 giorni, passo 1h, usa North=Lat e West=Lon
+    if "Open-Meteo" in model_name:
+        self.set_widgets_state("normal")
+
+        if hasattr(self, "lbl_end_h"):
+            self.lbl_end_h.config(text="Giorni (1-16):")
+
+        self.ent_start_h.delete(0, tk.END)
+        self.ent_start_h.insert(0, "0")
+        self.ent_end_h.delete(0, tk.END)
+        self.ent_end_h.insert(0, "7")    # giorni di previsione (1-16)
+        self.ent_step_h.delete(0, tk.END)
+        self.ent_step_h.insert(0, "1")   # dati orari
+
+        self.set_area_widgets_state("normal")
+        self.ent_south.config(state="disabled")
+        self.ent_east.config(state="disabled")
+        self.btn_select_map.config(text="💧 Seleziona Punto (1 Click)")
+        if hasattr(self, "btn_download"):
+            self.btn_download.config(text="Avvia Download CSV")
+        self.draw_bbox_on_map()
+
+    elif "ICON-EU" in model_name:
         self.set_widgets_state("normal")
 
         self.ent_start_h.delete(0, tk.END)
@@ -55,22 +82,7 @@ def on_model_change(self, event=None):
         self.set_widgets_state("disabled")
         self.draw_bbox_on_map()
 
-    # Open-Meteo puntiforme (CSV): orizzonte 1-16 giorni, passo 1h, usa North=Lat e West=Lon
-    elif "Open-Meteo" in model_name:
-        self.set_widgets_state("normal")
 
-        self.ent_start_h.delete(0, tk.END)
-        self.ent_start_h.insert(0, "0")
-        self.ent_end_h.delete(0, tk.END)
-        self.ent_end_h.insert(0, "7")    # giorni di previsione (1-16)
-        self.ent_step_h.delete(0, tk.END)
-        self.ent_step_h.insert(0, "1")   # dati orari
-
-        self.set_area_widgets_state("normal")
-        self.ent_south.config(state="disabled")
-        self.ent_east.config(state="disabled")
-        self.btn_select_map.config(text="💧 Seleziona Punto (1 Click)")
-        self.draw_bbox_on_map()
 
     elif "CFSv2 Monthly" in model_name:
         # CFSv2 monthly_means: medie mensili pre-calcolate (1 file per mese)

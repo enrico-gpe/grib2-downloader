@@ -48,6 +48,11 @@ def save_current_settings(self, show_feedback=False):
     self.config["step_h"] = self.ent_step_h.get().strip()
     self.config["output_dir"] = self.ent_dir_path.get().strip()
     self.config["output_file"] = self.ent_out_name.get().strip()
+    self.config["show_borders"] = self.var_show_borders.get()
+    self.config["show_lakes"] = self.var_show_lakes.get()
+    self.config["show_rivers"] = self.var_show_rivers.get()
+    self.config["show_cities"] = self.var_show_cities.get()
+    self.config["city_pop"] = self.var_city_pop.get()
 
     ConfigManager.save_config(self.config)
 

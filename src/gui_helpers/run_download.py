@@ -228,6 +228,13 @@ def run_download(self):
 
         # Download puntiforme Open-Meteo -> usa North=Lat, West=Lon, end_h=giorni (1-16)
         elif "Open-Meteo" in selected_model:
+            om_model_map = {
+                "Open-Meteo (Best Match)": "best_match",
+                "Open-Meteo (ICON-EU)": "icon_eu",
+                "Open-Meteo (GFS)": "gfs_seamless",
+                "Open-Meteo (ECMWF)": "ecmwf_ifs025",
+            }
+            om_model = om_model_map.get(selected_model, "best_match")
             forecast_days = max(1, min(16, end_h))
             info = OpenMeteoDownloader.download_point_csv(
                 lat=north,
@@ -235,6 +242,7 @@ def run_download(self):
                 selected_vars=selected_vars,
                 out_path=out_path,
                 forecast_days=forecast_days,
+                model=om_model,
                 progress_callback=update_progress,
                 status_callback=update_status,
             )
