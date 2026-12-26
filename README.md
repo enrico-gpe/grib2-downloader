@@ -1,5 +1,5 @@
-# Weather GRIB2 Downloader v4.3
-## Automated Extraction with GFS, AIGFS, CFSv2, WW3, ICON-EU & Open-Meteo + Vortex Analyzer & Offline Cartopy 🌍📊
+# Weather GRIB2 Downloader v4.4
+## Automated Extraction with GFS, AIGFS, CFSv2, WW3, ICON-EU & Open-Meteo (GFS + WW3) + Vortex Analyzer & Offline Cartopy 🌍📊
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -8,15 +8,17 @@
 [![GrADS](https://img.shields.io/badge/GrADS-Compatible-green.svg)](http://cola.gmu.edu/grads/)
 [![XyGrib](https://img.shields.io/badge/XyGrib-Supported-brightgreen.svg)](https://opengribs.org/)
 
-Weather GRIB2 Downloader v4.3 is a Python GUI application designed to extract **GFS** (0.25°), **AIGFS**, **CFSv2** (`time_series` & `monthly_means`), **WW3**, and **ICON-EU** weather data in **GRIB2** format, as well as ultra-lightweight **Open-Meteo** point forecasts in **CSV** format (with automatic **NetCDF4_CLASSIC** conversion for GrADS). Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module for advanced meteorological inspection, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
+Weather GRIB2 Downloader v4.4 is a Python GUI application designed to extract **GFS** (0.25°), **AIGFS**, **CFSv2** (`time_series` & `monthly_means`), **WW3**, and **ICON-EU** weather data in **GRIB2** format, as well as ultra-lightweight **Open-Meteo** point forecasts in **CSV** format combining atmospheric and marine wave data (with automatic **NetCDF4_CLASSIC** conversion for GrADS). Featuring an intuitive tabbed interface, persistent configuration management, and a dedicated **Vortex Analyzer** module with an interactive XyGrib-style **Meteogram**, it operates on a fully offline-capable mapping architecture powered by **Cartopy** and **Natural Earth**.
 
 ## 🌟 Key Features
 
 - **Fully Offline Cartopy Mapping:** Global map rendering backed by local Natural Earth data caches (`cartopy_cache/`), guaranteeing zero runtime external dependencies or map tiles network fetching.
 - **Interactive Map Selector:** Define your geographic region visually using a 2-click bounding box for gridded models, or a fast 1-click point selector for Open-Meteo CSV forecasts directly on the Cartopy canvas.
-- **Vortex Analyzer Module:** Integrated analytical workspace with a split-pane layout for layer management, time-step exploration, and high-performance weather visualization.
+- **Vortex Analyzer & Interactive Meteogram:** Integrated analytical workspace with a split-pane layout for layer management, time-step exploration, and high-performance weather visualization. Includes a built-in **CSV Table Viewer** with:
+  - **Meteogram Tab (`tk.Canvas`, zero extra dependencies):** Transposed XyGrib-style hourly matrix with color-coded intensity/temperature scales, Unicode directional arrows for wave components (`Swell`, `Primary wave`, `Wind wave`), significant wave height, and automatic `Gap temp-dew (2 m)` calculation.
+  - **Enhanced Charts Tab (Matplotlib):** Readable labels with units, sea-blue filled styling for wave heights, `0–360°` cardinal directional axes (`N/E/S/W`), and automatic header notices for land points without wave data.
 - **Modular Multi-Model Support:**
-  - **Open-Meteo (Low-Bandwidth Point CSV):** Ultra-lightweight point forecasts downloading only a few kilobytes of data — ideal for slow, limited, or unstable connections (e.g., **sailing/offshore**, **mountain/alpine** environments, or mobile/satellite links). Supports direct model selection from the main dropdown: **Best Match**, **ICON-EU**, **GFS**, and **ECMWF** (`forecast_days` 1–16, hourly step).
+  - **Open-Meteo (Low-Bandwidth Point CSV):** Ultra-lightweight point forecasts downloading only a few kilobytes of data — ideal for slow, limited, or unstable connections (e.g., **sailing/offshore**, **mountain/alpine** environments, or mobile/satellite links). Supports direct model selection from the main dropdown: **Best Match**, **ICON-EU**, **GFS + WW3** (hybrid atmospheric & marine stream), and **ECMWF** (`forecast_days` 1–16, hourly step).
   - **GFS (NOAA NOMADS & Herbie Cloud):** Multi-step atmospheric data (Surface & Isobaric pressure levels).
   - **AIGFS (Herbie Cloud):** AI-driven global atmospheric forecasts via AWS/Herbie.
   - **CFSv2 (Herbie Cloud — `time_series`):** Sub-seasonal global 6-hourly forecasts for extended-range analysis.
@@ -26,7 +28,7 @@ Weather GRIB2 Downloader v4.3 is a Python GUI application designed to extract **
   - **GFS + WW3:** Combined atmospheric and wave extraction in a single workflow.
 - **Dynamic GUI Tab Navigation:** Interface automatically adapts its notebook layout, controls, and output file extension (`.grb2` / `.csv`) based on the active model.
 - **Unified GRIB2 Output:** Concatenates all downloaded steps/months into a single persistent `.grb2` file ready for instant visualization.
-- **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for GRIB2 data, plus automatic **CSV → `NETCDF4_CLASSIC`** conversion for Open-Meteo point forecasts with full metadata (`long_name`, `units`, and model name visible via `q file`).
+- **Automated GrADS Integration:** Dynamic generation of descriptor (`.ctl`) and index (`.idx`) files for GRIB2 data, plus automatic **CSV → `NETCDF4_CLASSIC`** conversion for Open-Meteo point forecasts with full metadata (`long_name`, `units`, and CF-compliant mapping for all 9 marine variables: `htsgw`, `dirpw`, `perpw`, `swell`, `swdir`, `swper`, `wvhgt`, `wvdir`, `wvper`).
 - **Persistent Settings Management:** Automatically saves and restores user preferences, bounding boxes, and variable selections across restarts via JSON.
 - **Multi-threaded Architecture:** Keeps the graphical interface smooth and responsive during active downloads.
 
@@ -54,6 +56,24 @@ Weather GRIB2 Downloader v4.3 is a Python GUI application designed to extract **
 </p>
 
 ---
+
+## 🚀 What's New in Version 4.4
+
+### 🌊 Hybrid Open-Meteo (GFS + WW3) Integration
+- Renamed the model selector entry to **`Open-Meteo (GFS + WW3)`** (`gfs_seamless`), delivering both atmospheric and marine wave parameters in a single lightweight CSV point-forecast stream.
+- Refactored `src/gui_helpers/run_download.py` to prioritize Open-Meteo logic before legacy GRIB2 checks (`GFS + WW3`, `GFS`, `WW3`), preventing routing collisions.
+- Updated `src/download_openmeteo.py` and `src/gui_helpers/update_variable_checkboxes.py` for full concurrent handling of atmospheric and marine variables.
+
+### 📊 GrADS Wave Variable Mapping (CF-compliant NetCDF)
+- Extended `src/grads_handler.py` (`_converti_csv_in_netcdf`) to map all 9 marine variables to standard short names with complete metadata and units (`[m]`, `[deg]`, `[s]`), avoiding GrADS 15-character name truncation:
+  - `wave_height` → `htsgw`, `wave_direction` → `dirpw`, `wave_period` → `perpw`
+  - `swell_wave_height` → `swell`, `swell_wave_direction` → `swdir`, `swell_wave_period` → `swper`
+  - `wind_wave_height` → `wvhgt`, `wind_wave_direction` → `wvdir`, `wind_wave_period` → `wvper`
+
+### 🧭 New Interactive Meteogram & Enhanced Charts (`csv_table_viewer.py`)
+- **Meteogram Tab (`tk.Canvas`, zero external dependencies):** Added a third tab featuring a transposed XyGrib-style hourly matrix with color-coded intensity/temperature scales, Unicode directional arrows (`↑ ↗ → ↘ ↓ ↙ ← ↖`) for wave components (`Swell`, `Primary wave`, `Wind wave`), significant wave height, and automatic calculation of `Gap temp-dew (2 m)`.
+- **Enhanced Matplotlib Charts:** Added readable variable labels with units, sea-blue filled styling for wave heights, `0–360°` cardinal directional axes (`N/E/S/W`), and an automatic header notice when a CSV corresponds to a land point without wave data.
+
 
 ## 🚀 What's New in Version 4.3
 
