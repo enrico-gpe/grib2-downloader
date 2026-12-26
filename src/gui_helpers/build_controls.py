@@ -39,7 +39,7 @@ def build_controls(self):
             "GFS + WW3 (Atmosfera & Onde)",
             "Open-Meteo (Best Match)",
             "Open-Meteo (ICON-EU)",
-            "Open-Meteo (GFS)",
+            "Open-Meteo (GFS+WW3)",
             "Open-Meteo (ECMWF)",
         ],
         state="readonly",

@@ -71,7 +71,7 @@ def run_download(self):
         if not os.path.exists(target_dir):
             os.makedirs(target_dir, exist_ok=True)
 
-       # Estensione .csv per Open-Meteo, .grb2 per tutti gli altri modelli
+        # Estensione .csv per Open-Meteo, .grb2 per tutti gli altri modelli
         output_filename = self.ent_out_name.get().strip()
         if "Open-Meteo" in selected_model:
             if output_filename.endswith(".grb2"):
@@ -119,7 +119,32 @@ def run_download(self):
         step_h = int(self.ent_step_h.get())
 
         # ESECUZIONE DOWNLOAD PER MODELLO
-        if "GFS + WW3" in selected_model:
+                # Download puntiforme Open-Meteo -> usa North=Lat, West=Lon, end_h=giorni (1-16)
+        if "Open-Meteo" in selected_model:
+            om_model_map = {
+                "Open-Meteo (Best Match)": "best_match",
+                "Open-Meteo (ICON-EU)": "icon_eu",
+                "Open-Meteo (GFS + WW3)": "gfs_seamless",
+                "Open-Meteo (ECMWF)": "ecmwf_ifs025",
+            }
+            om_model = om_model_map.get(selected_model, "best_match")
+            forecast_days = max(1, min(16, end_h))
+            info = OpenMeteoDownloader.download_point_csv(
+                lat=north,
+                lon=west,
+                selected_vars=selected_vars,
+                out_path=out_path,
+                forecast_days=forecast_days,
+                model=om_model,
+                progress_callback=update_progress,
+                status_callback=update_status,
+            )
+            file_ready = os.path.exists(out_path)
+            if file_ready:
+                update_status(f"CSV pronto: {info['rows']} righe (quota {info['elevation']} m)")
+
+
+        elif "GFS + WW3" in selected_model:
             downloaded_buffers, missing_steps = GfsWw3Downloader.download_gfs_ww3(
                 north=north,
                 south=south,
@@ -225,31 +250,6 @@ def run_download(self):
                 progress_callback=update_progress,
                 status_callback=update_status,
             )
-
-        # Download puntiforme Open-Meteo -> usa North=Lat, West=Lon, end_h=giorni (1-16)
-        elif "Open-Meteo" in selected_model:
-            om_model_map = {
-                "Open-Meteo (Best Match)": "best_match",
-                "Open-Meteo (ICON-EU)": "icon_eu",
-                "Open-Meteo (GFS)": "gfs_seamless",
-                "Open-Meteo (ECMWF)": "ecmwf_ifs025",
-            }
-            om_model = om_model_map.get(selected_model, "best_match")
-            forecast_days = max(1, min(16, end_h))
-            info = OpenMeteoDownloader.download_point_csv(
-                lat=north,
-                lon=west,
-                selected_vars=selected_vars,
-                out_path=out_path,
-                forecast_days=forecast_days,
-                model=om_model,
-                progress_callback=update_progress,
-                status_callback=update_status,
-            )
-            file_ready = os.path.exists(out_path)
-            if file_ready:
-                update_status(f"CSV pronto: {info['rows']} righe (quota {info['elevation']} m)")
-
         else:  # ICON-EU
             downloaded_buffers, missing_steps = IconEuDownloader.download_icon_eu(
                 selected_vars=selected_vars,

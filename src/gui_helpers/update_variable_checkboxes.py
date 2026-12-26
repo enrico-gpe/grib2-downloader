@@ -21,11 +21,7 @@ from ..download_gfs import GFS_VARS
 from ..download_WW3 import WW3_VARS
 from ..download_icon import ICON_VARS
 from ..download_aigfs_herbie import AIGFS_VARS
-from ..download_openmeteo import OPENMETEO_VARS
-
-# Adegua questi percorsi in base a dove sono definiti i dizionari nel tuo progetto
-from src.download_cfs_herbie import CFS_DEFAULT_VARS
-# from ... import GFS_VARS, WW3_VARS, ICON_VARS, AIGFS_VARS
+from ..download_openmeteo import OPENMETEO_VARS, OPENMETEO_MARINE_VARS
 
 
 def update_variable_checkboxes(self):
@@ -126,6 +122,56 @@ def update_variable_checkboxes(self):
             chk = ttk.Checkbutton(parent, text=label, variable=var)
             chk.pack(anchor="w", pady=1)
 
+    # 2.5 Open-Meteo (Point CSV) -> VA PRIMA di "GFS", "WW3" e "ICON-EU" per evitare match errati
+    elif "Open-Meteo" in model_name:
+        saved_key = "selected_vars_openmeteo"
+        saved_vars = self.config.get(saved_key, None)
+
+        has_waves = ("GFS" in model_name) or ("WW3" in model_name)
+
+        tabs_def = [
+            ("surface", "🌐 Superficie"),
+            ("conv", "⚡ Convezione"),
+            ("quota", "☁️ Quota"),
+        ]
+        if has_waves:
+            tabs_def.append(("wave", "🌊 Onde"))
+
+        for tab_key, tab_title in tabs_def:
+            tab_frame = ttk.Frame(self.vars_notebook, padding=5)
+            self.vars_notebook.add(tab_frame, text=f" {tab_title} ")
+            self.tabs[tab_key] = tab_frame
+
+        conv_codes = {"cape", "convective_inhibition", "lifted_index", "freezing_level_height"}
+
+        for label, code in OPENMETEO_VARS.items():
+            initial_val = (
+                True if saved_vars is None or len(saved_vars) == 0 else (label in saved_vars or code in saved_vars)
+            )
+            var = tk.BooleanVar(value=initial_val)
+            self.var_checks[label] = var
+
+            if code in conv_codes:
+                parent = self.tabs["conv"]
+            elif "hPa" in code:
+                parent = self.tabs["quota"]
+            else:
+                parent = self.tabs["surface"]
+
+            chk = ttk.Checkbutton(parent, text=label, variable=var)
+            chk.pack(anchor="w", pady=1)
+
+        if has_waves:
+            for label, code in OPENMETEO_MARINE_VARS.items():
+                # Default: deselezionate (così chi è in montagna non scarica dati mare inutili)
+                initial_val = (
+                    False if saved_vars is None or len(saved_vars) == 0 else (label in saved_vars or code in saved_vars)
+                )
+                var = tk.BooleanVar(value=initial_val)
+                self.var_checks[label] = var
+                chk = ttk.Checkbutton(self.tabs["wave"], text=label, variable=var)
+                chk.pack(anchor="w", pady=1)
+
     # 3. GFS singolo (esclude GFS + WW3)
     elif "GFS" in model_name and "WW3" not in model_name:
         saved_key = "selected_vars_gfs"
@@ -212,37 +258,4 @@ def update_variable_checkboxes(self):
             var = tk.BooleanVar(value=initial_val)
             self.var_checks[name] = var
             chk = ttk.Checkbutton(self.tabs["wave"], text=name, variable=var)
-            chk.pack(anchor="w", pady=1)
-
-    # 7. Open-Meteo (Point CSV) -> tab Superficie/Convezione e Quota (850/500 hPa)
-    elif "Open-Meteo" in model_name:
-        saved_key = "selected_vars_openmeteo"
-        saved_vars = self.config.get(saved_key, None)
-
-        for tab_key, tab_title in [
-            ("surface", "🌐 Superficie"),
-            ("conv", "⚡ Convezione"),
-            ("quota", "☁️ Quota"),
-        ]:
-            tab_frame = ttk.Frame(self.vars_notebook, padding=5)
-            self.vars_notebook.add(tab_frame, text=f" {tab_title} ")
-            self.tabs[tab_key] = tab_frame
-
-        conv_codes = {"cape", "convective_inhibition", "lifted_index", "freezing_level_height"}
-
-        for label, code in OPENMETEO_VARS.items():
-            initial_val = (
-                True if saved_vars is None or len(saved_vars) == 0 else (label in saved_vars or code in saved_vars)
-            )
-            var = tk.BooleanVar(value=initial_val)
-            self.var_checks[label] = var
-
-            if code in conv_codes:
-                parent = self.tabs["conv"]
-            elif "hPa" in code:
-                parent = self.tabs["quota"]
-            else:
-                parent = self.tabs["surface"]
-
-            chk = ttk.Checkbutton(parent, text=label, variable=var)
             chk.pack(anchor="w", pady=1)

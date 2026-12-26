@@ -73,6 +73,15 @@ class GradsHandler:
                 "relative_humidity_500hPa": "rh500",
                 "wind_speed_500hPa": "ws500",
                 "wind_direction_500hPa": "wd500",
+                "wave_height": "htsgw",
+                "wave_direction": "dirpw",
+                "wave_period": "perpw",
+                "swell_wave_height": "swell",
+                "swell_wave_direction": "swdir",
+                "swell_wave_period": "swper",
+                "wind_wave_height": "wvhgt",
+                "wind_wave_direction": "wvdir",
+                "wind_wave_period": "wvper",
             }
             df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
             ds = xr.Dataset.from_dataframe(df)
@@ -106,6 +115,15 @@ class GradsHandler:
                 "rh500": ("Relative Humidity 500hPa", "%"),
                 "ws500": ("Wind Speed 500hPa", "km/h"),
                 "wd500": ("Wind Direction 500hPa", "deg"),
+                "htsgw": ("Significant Wave Height", "m"),
+                "dirpw": ("Primary Wave Direction", "deg"),
+                "perpw": ("Primary Wave Period", "s"),
+                "swell": ("Swell Wave Height", "m"),
+                "swdir": ("Swell Wave Direction", "deg"),
+                "swper": ("Swell Wave Period", "s"),
+                "wvhgt": ("Wind Wave Height", "m"),
+                "wvdir": ("Wind Wave Direction", "deg"),
+                "wvper": ("Wind Wave Period", "s"),
             }
             for var, (desc, unit) in var_meta.items():
                 if var in ds.data_vars:
