@@ -218,6 +218,14 @@ class OpenMeteoDownloader:
 
         with open(out_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
+            # Riga metadati compatibile con Open-Meteo e con CsvTableFrame (Caso A)
+            writer.writerow(["latitude", "longitude", "elevation"])
+            writer.writerow([
+                meta.get("latitude", lat),
+                meta.get("longitude", lon),
+                meta.get("elevation", ""),
+            ])
+            writer.writerow([])  # riga vuota di separazione
             writer.writerow(columns)
             for i in range(len(times)):
                 row = [hourly[col][i] for col in columns]

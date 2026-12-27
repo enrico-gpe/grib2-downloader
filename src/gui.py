@@ -157,17 +157,29 @@ class GRIB2DownloaderGUI:
         # Salva automaticamente la configurazione alla chiusura
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
 
-        # Controlla se esiste già un file GRIB2 per abilitare i tasti
+        # Controlla se esiste un file GRIB2 (per XyGrib) e allinea Vortex e GrADS al file indicato nella GUI
+        out_dir = self.ent_dir_path.get().strip()
+        out_name = self.ent_out_name.get().strip()
+        gui_path = os.path.join(out_dir, out_name) if out_dir and out_name else ""
+
+        ultimo_grib = None
         try:
-            ultimo = GradsHandler.ottieni_ultimo_grib2(self.ent_dir_path.get())
-            self.last_downloaded_file = ultimo
-            self.btn_grads.config(state=tk.NORMAL)
+            ultimo_grib = GradsHandler.ottieni_ultimo_grib2(out_dir)
+            self.last_grib_file = ultimo_grib
             self.btn_xygrib.config(state=tk.NORMAL)
-            # aggiunta controllo file esistente pernuovo modulo VORTEX
-            self.btn_vortex.config(state=tk.NORMAL)
-            print(f"[DEBUG] Trovato file esistente all'avvio: {ultimo}")
+            self.btn_grads.config(state=tk.NORMAL)
         except Exception:
-            pass
+            self.last_grib_file = None
+
+        if gui_path and os.path.isfile(gui_path):
+            self.last_downloaded_file = gui_path
+            self.btn_vortex.config(state=tk.NORMAL)
+            self.btn_grads.config(state=tk.NORMAL)
+            print(f"[DEBUG] Vortex/GrADS allineati al file in GUI: {gui_path}")
+        elif ultimo_grib:
+            self.last_downloaded_file = ultimo_grib
+            self.btn_vortex.config(state=tk.NORMAL)
+            print(f"[DEBUG] Trovato file GRIB2 esistente all'avvio: {ultimo_grib}")
 
         print("[DEBUG] Interfaccia v4.3 inizializzata correttamente.")
 

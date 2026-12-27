@@ -37,18 +37,52 @@ class CsvTableFrame(ttk.Frame):
         self._build_ui()
         self._load_csv()
 
+    def _format_meta(self, lat=None, lon=None, elev=None):
+        parts = []
+        if lat is not None:
+            try:
+                lat_f = float(lat)
+                ns = "N" if lat_f >= 0 else "S"
+                parts.append(f"Lat: {abs(lat_f):.4f}° {ns}")
+            except (ValueError, TypeError):
+                parts.append(f"Lat: {lat}")
+        if lon is not None:
+            try:
+                lon_f = float(lon)
+                ew = "E" if lon_f >= 0 else "W"
+                parts.append(f"Lon: {abs(lon_f):.4f}° {ew}")
+            except (ValueError, TypeError):
+                parts.append(f"Lon: {lon}")
+        if elev is not None and str(elev).strip() != "":
+            try:
+                parts.append(f"Quota: {float(elev):.0f} m")
+            except (ValueError, TypeError):
+                parts.append(f"Quota: {elev}")
+        return "   |   ".join(parts)
+
     def _build_ui(self):
         header = ttk.Frame(self)
         header.pack(fill=tk.X, pady=(0, 6))
 
+        left_hdr = ttk.Frame(header)
+        left_hdr.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
         ttk.Label(
-            header,
+            left_hdr,
             text=f"File: {os.path.basename(self.csv_path)}",
             font=("TkDefaultFont", 10, "bold"),
-        ).pack(side=tk.LEFT)
+        ).pack(anchor="w")
+
+        self.lbl_meta = ttk.Label(
+            left_hdr,
+            text="",
+            foreground="#0b5ed7",
+            font=("TkDefaultFont", 9),
+        )
+        self.lbl_meta.pack(anchor="w")
 
         self.lbl_count = ttk.Label(header, text="", foreground="gray")
-        self.lbl_count.pack(side=tk.RIGHT)
+        self.lbl_count.pack(side=tk.RIGHT, anchor="n")
 
         # Notebook con due schede: Tabella Dati e Grafici
         self.notebook = ttk.Notebook(self)
@@ -150,6 +184,45 @@ class CsvTableFrame(ttk.Frame):
         columns = rows[0]
         data_rows = rows[1:]
 
+        # Estrae metadati (Lat, Lon, Elevation) se presenti nel CSV
+        meta_lat = meta_lon = meta_elev = None
+
+        # Caso A: Open-Meteo raw con blocco metadati in testa (prima della riga "time,...")
+        if "latitude" in [c.strip().lower() for c in rows[0]] and "time" not in [c.strip().lower() for c in rows[0]]:
+            meta_cols = [c.strip().lower() for c in rows[0]]
+            meta_vals = rows[1] if len(rows) > 1 else []
+            for key, target in (("latitude", "lat"), ("longitude", "lon"), ("elevation", "elev")):
+                if key in meta_cols:
+                    idx = meta_cols.index(key)
+                    if idx < len(meta_vals):
+                        if target == "lat": meta_lat = meta_vals[idx]
+                        elif target == "lon": meta_lon = meta_vals[idx]
+                        elif target == "elev": meta_elev = meta_vals[idx]
+            # Salta le righe metadati + eventuale riga vuota per arrivare all'header dati
+            start_idx = 2
+            while start_idx < len(rows) and not any(cell.strip() for cell in rows[start_idx]):
+                start_idx += 1
+            columns = rows[start_idx] if start_idx < len(rows) else []
+            data_rows = rows[start_idx + 1:] if start_idx + 1 < len(rows) else []
+        else:
+            # Caso B: latitude, longitude, elevation sono colonne della tabella dati
+            columns = rows[0]
+            data_rows = rows[1:]
+            lower_cols = [c.strip().lower() for c in columns]
+            if data_rows:
+                first_row = data_rows[0]
+                if "latitude" in lower_cols:
+                    idx = lower_cols.index("latitude")
+                    if idx < len(first_row): meta_lat = first_row[idx]
+                if "longitude" in lower_cols:
+                    idx = lower_cols.index("longitude")
+                    if idx < len(first_row): meta_lon = first_row[idx]
+                if "elevation" in lower_cols:
+                    idx = lower_cols.index("elevation")
+                    if idx < len(first_row): meta_elev = first_row[idx]
+
+        meta_text = self._format_meta(meta_lat, meta_lon, meta_elev)
+        self.lbl_meta.config(text=meta_text if meta_text else "Coordinate/quota non presenti nel CSV")
         # Popola la tabella
         self.tree["columns"] = columns
         for col in columns:

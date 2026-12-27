@@ -137,22 +137,39 @@ class ViewerLauncher:
 
     @classmethod
     def open_xygrib(cls, gui):
-        # GrADS e XyGrib supportano solo file GRIB2
-        if gui.last_downloaded_file.lower().endswith(".csv"):
-            messagebox.showinfo(
-                "Formato non supportato",
-                "GrADS/XyGrib leggono solo file GRIB2. Usa Vortex Analyzer per visualizzare la tabella CSV.",
-            )
-            return
-        """Prepara il file (eventualmente ritagliato) e lo apre in XyGrib."""
-        if not gui.last_downloaded_file or not os.path.exists(gui.last_downloaded_file):
+        """Apre in XyGrib l'ultimo file GRIB2 disponibile (anche se nella GUI è attivo un CSV)."""
+        grib_path = getattr(gui, "last_grib_file", None)
+
+        # Fallback: se non è impostato, cerca l'ultimo GRIB2 nella cartella di output
+        if not grib_path or not os.path.exists(grib_path):
+            try:
+                out_dir = gui.ent_dir_path.get().strip()
+                grib_path = GradsHandler.ottieni_ultimo_grib2(out_dir)
+                gui.last_grib_file = grib_path
+            except Exception:
+                grib_path = None
+
+        if not grib_path or not os.path.exists(grib_path):
             messagebox.showerror(
                 "Errore File", "Nessun file GRIB2 scaricato da visualizzare."
             )
             return
 
         try:
-            target_file = cls._prepare_target_file(gui)
+            # Se nella GUI è attivo un modello diverso da Herbie (es. Open-Meteo),
+            # preferiamo l'eventuale file _subset già generato accanto al GRIB2 globale.
+            if "Herbie" in gui.cmb_model.get():
+                prev_file = gui.last_downloaded_file
+                gui.last_downloaded_file = grib_path
+                try:
+                    target_file = cls._prepare_target_file(gui)
+                finally:
+                    gui.last_downloaded_file = prev_file
+            else:
+                base, ext = os.path.splitext(grib_path)
+                subset_path = f"{base}_subset{ext}"
+                target_file = subset_path if os.path.exists(subset_path) else grib_path
+
             print(f"[DEBUG] Invocazione XyGrib per {target_file}")
             gui.lbl_status.config(text="Apertura in XyGrib...", foreground="blue")
             gui.root.update_idletasks()
@@ -164,3 +181,4 @@ class ViewerLauncher:
             print(f"[DEBUG] Errore avvio XyGrib: {e}")
             messagebox.showerror("Errore XyGrib", f"Impossibile avviare XyGrib:\n{e}")
             gui.lbl_status.config(text="Errore XyGrib.", foreground="red")
+
