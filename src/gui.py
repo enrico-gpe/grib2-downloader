@@ -281,7 +281,7 @@ class GRIB2DownloaderGUI:
         cmb_pop = ttk.Combobox(
             layers_bar,
             textvariable=self.var_city_pop,
-            values=["50k+", "100k+", "500k+", "1M+", "3M+", "5M+"],
+            values=["1k+", "10k+", "50k+","50k+", "100k+", "500k+", "1M+", "3M+", "5M+"],
             width=7,
             state="readonly",
         )
@@ -372,6 +372,8 @@ class GRIB2DownloaderGUI:
         # Città filtrate per numero minimo di abitanti e visibili nell'inquadratura
         if self.var_show_cities.get():
             pop_thresholds = {
+                "1k+": 1_000,
+                "10k+": 10_000,
                 "50k+": 50_000,
                 "100k+": 100_000,
                 "500k+": 500_000,

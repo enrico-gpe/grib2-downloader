@@ -17,7 +17,8 @@
 import os
 import tkinter as tk
 from tkinter import ttk
-
+from tkinter import messagebox, simpledialog
+from .saved_points_manager import SavedPointsManager
 
 def build_controls(self):
     # 1. Modello Meteorologico
@@ -96,6 +97,102 @@ def build_controls(self):
     self.btn_update_map.grid(
         row=5, column=0, columnspan=2, pady=2, sticky="ew"
     )
+
+    # Separatore e riga Punti Salvati (CSV locale)
+    ttk.Separator(lbl_area, orient="horizontal").grid(
+        row=6, column=0, columnspan=2, sticky="ew", pady=(6, 4)
+    )
+
+    self.points_manager = SavedPointsManager()
+
+    saved_row = ttk.Frame(lbl_area)
+    saved_row.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(0, 2))
+
+    ttk.Label(saved_row, text="Punti:").pack(side=tk.LEFT, padx=(0, 4))
+
+    self.var_saved_point = tk.StringVar()
+    self.cmb_saved_points = ttk.Combobox(
+        saved_row,
+        textvariable=self.var_saved_point,
+        state="readonly",
+        width=14,
+    )
+    self.cmb_saved_points.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+
+    def _refresh_saved_points(select_name=None):
+        pts = self.points_manager.load_all()
+        self.cmb_saved_points["values"] = list(pts.keys())
+        if select_name and select_name in pts:
+            self.var_saved_point.set(select_name)
+        elif not pts:
+            self.var_saved_point.set("")
+
+    def _on_select_saved_point(event=None):
+        name = self.var_saved_point.get()
+        pts = self.points_manager.load_all()
+        if name not in pts:
+            return
+        lat, lon = pts[name]
+        self.ent_north.delete(0, tk.END)
+        self.ent_north.insert(0, f"{lat:.4f}")
+        self.ent_west.delete(0, tk.END)
+        self.ent_west.insert(0, f"{lon:.4f}")
+        self.lbl_status.config(
+            text=f"Punto caricato: {name} ({lat:.4f}°N, {lon:.4f}°E)",
+            foreground="green",
+        )
+        self.redraw_map()
+
+    def _on_save_current_point():
+        try:
+            lat = float(self.ent_north.get().strip())
+            lon = float(self.ent_west.get().strip())
+        except ValueError:
+            messagebox.showwarning(
+                "Coordinate non valide",
+                "Inserisci valori numerici validi in North (Lat) e West (Lon).",
+            )
+            return
+
+        name = simpledialog.askstring(
+            "Salva punto",
+            f"Nome per ({lat:.4f}, {lon:.4f}):",
+            parent=self.root,
+        )
+        if not name or not name.strip():
+            return
+        name = name.strip()
+        self.points_manager.save_point(name, lat, lon)
+        _refresh_saved_points(select_name=name)
+        self.lbl_status.config(
+            text=f"Punto salvato: {name}", foreground="green"
+        )
+        self.redraw_map()
+
+    def _on_delete_saved_point():
+        name = self.var_saved_point.get()
+        if not name:
+            return
+        if messagebox.askyesno(
+            "Elimina punto", f"Eliminare '{name}' dai punti salvati?"
+        ):
+            self.points_manager.delete_point(name)
+            _refresh_saved_points()
+            self.lbl_status.config(
+                text=f"Punto eliminato: {name}", foreground="blue"
+            )
+            self.redraw_map()
+
+    self.cmb_saved_points.bind("<<ComboboxSelected>>", _on_select_saved_point)
+
+    ttk.Button(
+        saved_row, text="💾", width=3, command=_on_save_current_point
+    ).pack(side=tk.LEFT, padx=(0, 2))
+    ttk.Button(
+        saved_row, text="🗑", width=3, command=_on_delete_saved_point
+    ).pack(side=tk.LEFT)
+
+    _refresh_saved_points()
 
     # 3. Variabili (Notebook Dinamico)
     self.lbl_vars = ttk.LabelFrame(
