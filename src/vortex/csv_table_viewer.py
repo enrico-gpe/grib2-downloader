@@ -14,6 +14,8 @@ import matplotlib.dates as mdates
 from matplotlib.figure import Figure
 
 VAR_LABELS = {
+    "time": "time",
+    # Onde
     "wave_height": "Wave Height (HTSGW) [m]",
     "wave_direction": "Wave Dir (DIRPW) [°]",
     "wave_period": "Wave Period (PERPW) [s]",
@@ -23,6 +25,22 @@ VAR_LABELS = {
     "wind_wave_height": "Wind Wave Height (WVHGT) [m]",
     "wind_wave_direction": "Wind Wave Dir (WVDIR) [°]",
     "wind_wave_period": "Wind Wave Period (WVPER) [s]",
+    # Atmosfera (stesse unità del meteogramma)
+    "temperature_2m": "Temperature (2 m) [°C]",
+    "dew_point_2m": "Dew Point (2 m) [°C]",
+    "relative_humidity_2m": "Relative Humidity (2 m) [%]",
+    "pressure_msl": "Pressure (MSL) [hPa]",
+    "freezing_level_height": "Isotherm 0°C [m]",
+    "wind_speed_10m": "Wind Speed (10 m) [km/h]",
+    "wind_direction_10m": "Wind Dir (10 m) [°]",
+    "wind_gusts_10m": "Wind Gusts (10 m) [km/h]",
+    "cape": "CAPE (surface) [J/kg]",
+    "convective_inhibition": "CIN (surface) [J/kg]",
+    "precipitation": "Precipitation [mm]",
+    "rain": "Rain [mm]",
+    "showers": "Showers [mm]",
+    "snowfall": "Snowfall [cm]",
+    "cloud_cover": "Cloud Cover [%]",
 }
 
 class CsvTableFrame(ttk.Frame):
@@ -226,8 +244,9 @@ class CsvTableFrame(ttk.Frame):
         # Popola la tabella
         self.tree["columns"] = columns
         for col in columns:
-            self.tree.heading(col, text=col)
-            width = 140 if col == "time" else max(105, len(col) * 8)
+            lbl = self._pretty_label(col)
+            self.tree.heading(col, text=lbl)
+            width = 140 if col == "time" else max(115, len(lbl) * 7 + 16)
             self.tree.column(col, width=width, anchor="center", stretch=False)
 
         for r in data_rows:
@@ -269,17 +288,22 @@ class CsvTableFrame(ttk.Frame):
                 self.series[col] = vals
 
         if self.numeric_cols:
-            self.cmb_y1["values"] = self.numeric_cols
-            self.cmb_y2["values"] = ["Nessuno"] + self.numeric_cols
-            self.var_y1.set(self.numeric_cols[0])
+            self._label_to_col = {self._pretty_label(c): c for c in self.numeric_cols}
+            pretty_vals = list(self._label_to_col.keys())
+            self.cmb_y1["values"] = pretty_vals
+            self.cmb_y2["values"] = ["Nessuno"] + pretty_vals
+            self.var_y1.set(pretty_vals[0])
             self.var_y2.set("Nessuno")
             self._update_plot()
 
         self._build_meteogram()
 
     def _update_plot(self):
-        col1 = self.var_y1.get()
-        col2 = self.var_y2.get()
+        col1 = getattr(self, "_label_to_col", {}).get(self.var_y1.get(), self.var_y1.get())
+        raw_y2 = self.var_y2.get()
+        col2 = "Nessuno" if raw_y2 == "Nessuno" else getattr(self, "_label_to_col", {}).get(raw_y2, raw_y2)
+        if not col1 or col1 not in self.series:
+            return
         if not col1 or col1 not in self.series:
             return
 
