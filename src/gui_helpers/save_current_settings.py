@@ -22,8 +22,9 @@ def save_current_settings(self, show_feedback=False):
     selected_vars = [
         name for name, is_sel in self.var_checks.items() if is_sel.get()
     ]
-
-    if "AIGFS" in model_name:
+    if "Open-Meteo" in model_name:
+        self.config["selected_vars_openmeteo"] = selected_vars
+    elif "AIGFS" in model_name:
         self.config["selected_vars_aigfs"] = selected_vars
     elif "CFSv2 Monthly" in model_name:
         self.config["selected_vars_cfs_monthly"] = selected_vars
