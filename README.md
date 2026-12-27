@@ -1,4 +1,4 @@
-# Weather GRIB2 Downloader v4.4
+# Weather GRIB2 Downloader v4.4.1
 
 ## Multi-model meteorological downloader with an offline viewer and analyzer (Vortex) for weather forecasts.
 ### GFS · AIGFS · CFSv2 · WW3 · ICON-EU · Open-Meteo (GFS + WW3) · GrADS / NetCDF · Offline Cartopy 🌍📊

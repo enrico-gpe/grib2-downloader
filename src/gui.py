@@ -69,7 +69,7 @@ class GRIB2DownloaderGUI:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("Weather GRIB2 Downloader v4.3 (GFS / AIGFS / CFSv2 / WW3 / ICON-EU) + Vortex Analyzer [Beta]")
+        self.root.title("Weather GRIB2 Downloader v4.4.1 (GFS / AIGFS / CFSv2 / WW3 / ICON-EU) + Vortex Analyzer [Beta]")
         self.root.geometry("1280x850")
 
         # 1. Carica le impostazioni dal file JSON
