@@ -168,7 +168,13 @@ class ViewerLauncher:
             else:
                 base, ext = os.path.splitext(grib_path)
                 subset_path = f"{base}_subset{ext}"
-                target_file = subset_path if os.path.exists(subset_path) else grib_path
+                if (
+                    os.path.exists(subset_path)
+                    and os.path.getmtime(subset_path) >= os.path.getmtime(grib_path)
+                ):
+                    target_file = subset_path
+                else:
+                    target_file = grib_path
 
             print(f"[DEBUG] Invocazione XyGrib per {target_file}")
             gui.lbl_status.config(text="Apertura in XyGrib...", foreground="blue")
