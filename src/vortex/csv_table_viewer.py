@@ -443,7 +443,13 @@ class CsvTableFrame(ttk.Frame):
         cell_w = 64
         row_h_std = 26
         row_h_wave = 56
-        header_h = 34
+        label_w = 175
+        cell_w = 64
+        row_h_std = 26
+        row_h_wave = 56
+        day_h = 22
+        hour_h = 22
+        header_h = day_h + hour_h
 
         def get_val(col, i):
             vals = self.series.get(col)
@@ -503,13 +509,85 @@ class CsvTableFrame(ttk.Frame):
             rows_spec.append(("Dew point (2 m)", "temp", row_h_std, lambda i: (get_val("dew_point_2m", i), f"{get_val('dew_point_2m', i):.1f}°C")))
 
         # Intestazione oraria
+        # --- Intestazione a 2 righe: Giorni raggruppati + Ore ---
         c.create_rectangle(0, 0, label_w, header_h, fill="#d0d4f7", outline="#666666")
-        c.create_text(label_w // 2, header_h // 2, text="Parametro / Ora", font=("TkDefaultFont", 8, "bold"))
+        c.create_text(
+            label_w // 2, header_h // 2,
+            text="Parametro / Data - Ora",
+            font=("TkDefaultFont", 8, "bold"),
+            justify="center",
+        )
+
+        # Raggruppa gli indici consecutivi che appartengono allo stesso giorno
+        day_groups = []
+        for i, dt in enumerate(self.times):
+            day_key = dt.strftime("%a %d/%m") if isinstance(dt, datetime) else ""
+            if day_groups and day_groups[-1][0] == day_key:
+                day_groups[-1][2] = i  # aggiorna indice di fine
+            else:
+                day_groups.append([day_key, i, i])
+
+        day_start_indices = {start for _, start, _ in day_groups if start > 0}
+
+        # Riga 1: Giorni
+        for g_idx, (day_lbl, start_i, end_i) in enumerate(day_groups):
+            x0 = label_w + start_i * cell_w
+            x1 = label_w + (end_i + 1) * cell_w
+            bg_day = "#c7cdf6" if g_idx % 2 == 0 else "#dde1fa"
+            c.create_rectangle(x0, 0, x1, day_h, fill=bg_day, outline="#555555", width=1.2)
+            c.create_text(
+                (x0 + x1) // 2, day_h // 2,
+                text=day_lbl if day_lbl else "—",
+                font=("TkDefaultFont", 8, "bold"),
+            )
+
+        # Riga 2: Ore
         for i, dt in enumerate(self.times):
             x0 = label_w + i * cell_w
-            t_lbl = dt.strftime("%d/%m\n%H:%M") if isinstance(dt, datetime) else str(dt)
-            c.create_rectangle(x0, 0, x0 + cell_w, header_h, fill="#e5e7fb", outline="#666666")
-            c.create_text(x0 + cell_w // 2, header_h // 2, text=t_lbl, font=("TkDefaultFont", 7, "bold"), justify="center")
+            h_lbl = dt.strftime("%H:%M") if isinstance(dt, datetime) else str(dt)
+            c.create_rectangle(x0, day_h, x0 + cell_w, header_h, fill="#e5e7fb", outline="#666666")
+            c.create_text(
+                x0 + cell_w // 2, day_h + hour_h // 2,
+                text=h_lbl,
+                font=("TkDefaultFont", 7, "bold"),
+            )
+
+        # --- Corpo matrice ---
+        y = header_h
+        for title, kind, rh, fn in rows_spec:
+            c.create_rectangle(0, y, label_w, y + rh, fill="#d0d4f7", outline="#666666")
+            c.create_text(
+                label_w - 8, y + rh // 2,
+                text=title, anchor="e",
+                font=("TkDefaultFont", 8, "bold"),
+            )
+
+            for i in range(n):
+                x0 = label_w + i * cell_w
+                val, txt = fn(i)
+                if val != val:
+                    bg, fg, txt = "#ffffff", "#888888", ""
+                elif kind == "plain":
+                    bg, fg = "#f8f9fa", "#000000"
+                else:
+                    bg, fg = self._color_for_value(kind, val)
+
+                c.create_rectangle(x0, y, x0 + cell_w, y + rh, fill=bg, outline="#888888")
+                if txt:
+                    c.create_text(
+                        x0 + cell_w // 2, y + rh // 2,
+                        text=txt, fill=fg,
+                        font=("TkDefaultFont", 8),
+                        justify="center",
+                    )
+            y += rh
+
+        # Linee verticali marcate tra un giorno e l'altro
+        for start_i in day_start_indices:
+            x_sep = label_w + start_i * cell_w
+            c.create_line(x_sep, 0, x_sep, y, fill="#222222", width=1.8)
+
+        c.configure(scrollregion=(0, 0, label_w + n * cell_w, y))
 
         # Corpo matrice
         y = header_h

@@ -56,6 +56,11 @@ Weather GRIB2 Downloader v4.4 is a Python GUI application designed to extract **
   <img src="docs/preview.jpg" alt="XyGrib and GrADS Visualization" width="900"/>
 </p>
 
+<p align="center">
+  <b>4. Open-Meteo Meteogram & Data Table (CSV Viewer)</b><br>
+  <img src="docs/tabella_meteo.jpg" alt="Open-Meteo Meteogram and CSV Data Table with grouped days and standardized units" width="900"/>
+</p>
+
 ---
 
 ## 🚀 What's New in Version 4.4
