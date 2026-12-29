@@ -46,9 +46,10 @@ VAR_LABELS = {
 class CsvTableFrame(ttk.Frame):
     """Visualizzatore tabellare e grafico per serie orarie CSV di Open-Meteo."""
 
-    def __init__(self, master, csv_path):
+    def __init__(self, master, csv_path, model_name=None):
         super().__init__(master, padding=8)
         self.csv_path = csv_path
+        self.model_name = (model_name or "").strip()
         self.times = []
         self.series = {}
         self.numeric_cols = []
@@ -373,7 +374,12 @@ class CsvTableFrame(ttk.Frame):
             self.fig.autofmt_xdate(rotation=25, ha="right")
 
         self.ax1.legend(lines, labels, loc="upper left", fontsize=8)
-        self.ax1.set_title(os.path.basename(self.csv_path), fontsize=10)
+        plot_title = (
+            f"{self.model_name} - {os.path.basename(self.csv_path)}"
+            if self.model_name
+            else os.path.basename(self.csv_path)
+        )
+        self.ax1.set_title(plot_title, fontsize=10)
         self.fig.tight_layout()
         self.canvas.draw()
 

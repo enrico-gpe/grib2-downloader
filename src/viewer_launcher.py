@@ -66,11 +66,12 @@ class ViewerLauncher:
             if target_file.lower().endswith(".csv"):
                 from .vortex.csv_table_viewer import CsvTableFrame
 
+                model_name = gui.cmb_model.get().strip()
                 vortex_win = tk.Toplevel(gui.root)
                 vortex_win.title(f"Vortex Analyzer - Tabella Meteo ({os.path.basename(target_file)})")
                 vortex_win.geometry("1050x600")
 
-                table_view = CsvTableFrame(vortex_win, target_file)
+                table_view = CsvTableFrame(vortex_win, target_file, model_name=model_name)
                 table_view.pack(fill=tk.BOTH, expand=True)
 
                 gui.lbl_status.config(text="Tabella meteo Open-Meteo aperta.", foreground="green")

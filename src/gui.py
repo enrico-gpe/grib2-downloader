@@ -262,6 +262,19 @@ class GRIB2DownloaderGUI:
         self.map_toolbar = NavigationToolbar2Tk(self.canvas_map, self.right_frame)
         self.map_toolbar.update()
 
+        # Intercetta il tasto Home per evitare di disegnare migliaia di città sul globo intero
+        orig_home = self.map_toolbar.home
+
+        def safe_home(*args, **kwargs):
+            if self.var_city_pop.get() in ("1k+", "10k+", "50k+", "100k+"):
+                self.var_show_cities.set(False)
+                self.var_city_pop.set("1M+")
+            orig_home(*args, **kwargs)
+            self.ax.set_global()
+            self.redraw_map()
+
+        self.map_toolbar.home = safe_home
+
         # Barra livelli mappa (checkbox offline + filtro città per abitanti)
         layers_bar = ttk.Frame(self.right_frame, padding=(4, 2))
         layers_bar.pack(side=tk.TOP, fill=tk.X)
@@ -281,7 +294,7 @@ class GRIB2DownloaderGUI:
         cmb_pop = ttk.Combobox(
             layers_bar,
             textvariable=self.var_city_pop,
-            values=["1k+", "10k+", "50k+","50k+", "100k+", "500k+", "1M+", "3M+", "5M+"],
+            values=["1k+", "10k+","50k+", "100k+", "500k+", "1M+", "3M+", "5M+"],
             width=7,
             state="readonly",
         )

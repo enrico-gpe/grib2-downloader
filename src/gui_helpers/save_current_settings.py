@@ -52,9 +52,13 @@ def save_current_settings(self, show_feedback=False):
     self.config["show_borders"] = self.var_show_borders.get()
     self.config["show_lakes"] = self.var_show_lakes.get()
     self.config["show_rivers"] = self.var_show_rivers.get()
-    self.config["show_cities"] = self.var_show_cities.get()
-    self.config["city_pop"] = self.var_city_pop.get()
-
+    city_pop = self.var_city_pop.get()
+    if city_pop in ("1k+", "10k+", "50k+", "100k+"):
+        self.config["show_cities"] = False
+        self.config["city_pop"] = "1M+"
+    else:
+        self.config["show_cities"] = self.var_show_cities.get()
+        self.config["city_pop"] = city_pop
     ConfigManager.save_config(self.config)
 
     if show_feedback:
