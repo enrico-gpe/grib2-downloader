@@ -1,3 +1,5 @@
+# layer_manager.py
+
 # ----------------------------------------------------------------------
 # Copyright (C) 2026 Enrico Pozzi (https://github.com/enrico-gpe)
 # Distributed under the terms of the GNU General Public License v3 (GPLv3)
@@ -25,6 +27,8 @@ import numpy as np
 
 #aggiunta delle variabili presenti nel dizionario vortex_config
 from .vortex_config import VARIABLE_CONFIGS, get_variable_config
+from .vortex_settings import load_vortex_settings, save_vortex_settings
+
 
 class LayerManagerPanel(ttk.LabelFrame):
     """
@@ -32,6 +36,7 @@ class LayerManagerPanel(ttk.LabelFrame):
     """
     def __init__(self, parent, on_var_change=None):
         super().__init__(parent, text=" Layer & Parametri GIS ", padding=8)
+        self.settings = load_vortex_settings()
         self.on_var_change = on_var_change
         self.var_mapping = {}
 
@@ -45,13 +50,26 @@ class LayerManagerPanel(ttk.LabelFrame):
         ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=8)
         ttk.Label(self, text="Overlays Attivi:").pack(anchor="w")
 
-        self.var_cities = tk.BooleanVar(value=True)
+        self.var_cities = tk.BooleanVar(value=self.settings.get("show_cities", True))
         chk_cities = ttk.Checkbutton(self, text="Città di Riferimento", variable=self.var_cities, command=self._on_select)
         chk_cities.pack(anchor="w", pady=2)
 
-        self.var_grid = tk.BooleanVar(value=True)
+        self.var_grid = tk.BooleanVar(value=self.settings.get("show_grid", True))
         chk_grid = ttk.Checkbutton(self, text="Griglia Lat/Lon", variable=self.var_grid, command=self._on_select)
         chk_grid.pack(anchor="w", pady=2)
+
+        self.var_orog = tk.BooleanVar(value=self.settings.get("show_orog", False))
+        chk_orog = ttk.Checkbutton(
+            self,
+            text="Orografia / Topografia (sfondo)",
+            variable=self.var_orog,
+            command=self._on_select
+        )
+        chk_orog.pack(anchor="w", pady=2)
+
+        ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=8)
+        self.btn_save_cfg = ttk.Button(self, text="Salva Config", command=self.save_current_config)
+        self.btn_save_cfg.pack(fill=tk.X, pady=2)
 
         # Riferimento all'oggetto grafico corrente sul canvas per il redraw pulito
         self.current_artist = None
@@ -74,7 +92,8 @@ class LayerManagerPanel(ttk.LabelFrame):
         available_vars = set()
         for ds in datasets:
             for v in ds.data_vars:
-                available_vars.add(v)
+                if v != 'orog':   # <-- esclude l'orografia dalla tendina
+                    available_vars.add(v)
 
         print(f"[DEBUG] Variabili grezze trovate nel GRIB: {list(available_vars)}")
 
@@ -96,13 +115,17 @@ class LayerManagerPanel(ttk.LabelFrame):
             display_values.append(label)
 
         print(f"[DEBUG] Voci mappate nella tendina: {display_values}")
+        self._layer_limits_cache = {}
         self.cmb_vars['values'] = display_values
         if display_values:
-            self.cmb_vars.current(0)
-            # Forza l'aggiornamento immediato del primo elemento
-            self.on_variable_selected()
-
-
+            last_var = self.settings.get("last_variable")
+            selected_idx = 0
+            if last_var:
+                for idx, label in enumerate(display_values):
+                    if self.var_mapping.get(label) == last_var:
+                        selected_idx = idx
+                        break
+            self.cmb_vars.current(selected_idx)
 
     def render_layer(self, ax, dataset, time_index):
         """
@@ -206,11 +229,12 @@ class LayerManagerPanel(ttk.LabelFrame):
                         alpha=0.65  # Trasparenza per preservare la mappa sotto
                     )
                 elif cfg['render_type'] == 'contour':
+                    levels = np.linspace(vmin, vmax, 10)
                     cs = ax.contour(
                         lons, lats, values,
                         transform=ccrs.PlateCarree(),
                         cmap=cfg['cmap'],
-                        levels=10
+                        levels=levels
                     )
                     ax.clabel(cs, inline=True, fontsize=8, fmt='%.1f')
                     self.current_artist = cs
@@ -234,3 +258,13 @@ class LayerManagerPanel(ttk.LabelFrame):
 
         if self.on_var_change:
             self.on_var_change()
+
+    def save_current_config(self):
+        """Salva stato degli overlay e variabile selezionata su vortex_settings.json."""
+        self.settings.update({
+            "show_cities": bool(self.var_cities.get()),
+            "show_grid": bool(self.var_grid.get()),
+            "show_orog": bool(self.var_orog.get()),
+            "last_variable": self.get_selected_variable_key() or None,
+        })
+        save_vortex_settings(self.settings)

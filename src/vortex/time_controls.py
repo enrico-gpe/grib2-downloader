@@ -1,3 +1,5 @@
+#time_control.py
+
 # ----------------------------------------------------------------------
 # Copyright (C) 2026 Enrico Pozzi (https://github.com/enrico-gpe)
 # Distributed under the terms of the GNU General Public License v3 (GPLv3)
@@ -79,8 +81,13 @@ class TimeControlPanel(ttk.Frame):
             self._on_slider_move(new_val)  # Forza l'aggiornamento e la chiamata al callback
 
     def _on_slider_move(self, val):
-        step_idx = int(float(val))
+        step_idx = int(round(float(val)))
+        if getattr(self, '_last_step', None) == step_idx:
+            return
+        self._last_step = step_idx
+
         print(f"[DEBUG TIME] Slider spostato / forzato a index: {step_idx}")
+        self.entry_var.set(str(step_idx))
         self.lbl_step.config(text=f"Step: {step_idx} (t={step_idx + 1})")
         if self.on_step_change:
             self.on_step_change(step_idx)

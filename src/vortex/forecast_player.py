@@ -1,3 +1,5 @@
+#forecast_player.py
+
 # ----------------------------------------------------------------------
 # Copyright (C) 2026 Enrico Pozzi (https://github.com/enrico-gpe)
 # Distributed under the terms of the GNU General Public License v3 (GPLv3)
@@ -60,6 +62,11 @@ class ForecastPlayerFrame(ttk.Frame):
 
         file_menu = tk.Menu(menubar, tearoff=0)
         file_menu.add_command(label="Apri GRIB2...", command=self._menu_apri_file)
+        file_menu.add_command(
+            label="Salva Configurazione",
+            command=lambda: self.layer_panel.save_current_config()
+        )
+
         file_menu.add_separator()
         file_menu.add_command(label="Chiudi", command=self.parent.destroy)
         menubar.add_cascade(label="File", menu=file_menu)
@@ -134,13 +141,17 @@ class ForecastPlayerFrame(ttk.Frame):
             ]
 
             self.datasets = []
+            self._var_limits_cache = {}
 
             for l_type in level_types:
                 try:
                     ds = xr.open_dataset(
                         filepath,
                         engine='cfgrib',
-                        backend_kwargs={'filter_by_keys': {'typeOfLevel': l_type}}
+                        backend_kwargs={
+                            'filter_by_keys': {'typeOfLevel': l_type},
+                            'indexpath': '',
+                        }
                     )
                     if ds and len(ds.data_vars) > 0:
                         self.datasets.append(ds)
@@ -149,6 +160,18 @@ class ForecastPlayerFrame(ttk.Frame):
                     # Salta i livelli non presenti in questo specifico file GRIB
                     pass
 
+            if not self.datasets:
+                raise ValueError("Nessun dataset compatibile trovato con i filtri standard.")
+
+            print(f"[DEBUG] Totale dataset validi caricati: {len(self.datasets)}")
+
+            self.layer_panel.update_variables(self.datasets)
+            self.time_panel.set_max_steps(self._get_time_steps_count())
+            # self.plot_current_data()
+
+        except Exception as ex:
+            print(f"[VORTEX ERRORE CRITICO] Impossibile aprire il file GRIB2: {ex}")
+            messagebox.showerror("Errore GRIB", f"Impossibile leggere il file GRIB:\n{ex}")
             if not self.datasets:
                 raise ValueError("Nessun dataset compatibile trovato con i filtri standard.")
 
@@ -166,7 +189,7 @@ class ForecastPlayerFrame(ttk.Frame):
         for ds in self.datasets:
             for dim in ['time', 'step', 'valid_time']:
                 if dim in ds.dims:
-                    count = ds.dims[dim]
+                    count = ds.sizes[dim]
                     print(f"[DEBUG GRIB] Trovata dimensione temporale '{dim}': {count} step.")
                     return count
         print("[DEBUG GRIB] ATTENZIONE: Nessuna dimensione temporale trovata! Restituito 1.")
@@ -266,18 +289,40 @@ class ForecastPlayerFrame(ttk.Frame):
                 lat_min, lat_max = float(lats.min()), float(lats.max())
                 self.ax.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
 
+            # Layer di fondo opzionale: Orografia statica (non dipende dal time_idx)
+            if self.layer_panel.var_orog.get():
+                for ds in self.datasets:
+                    if 'orog' in ds.data_vars:
+                        da_orog = ds['orog']
+                        for d in ['time', 'step', 'valid_time']:
+                            if d in da_orog.dims:
+                                da_orog = da_orog.isel({d: 0})
+                        da_orog = da_orog.squeeze()
+                        if da_orog.ndim == 2:
+                            lons_o = da_orog.longitude if 'longitude' in da_orog.coords else da_orog.lon
+                            lats_o = da_orog.latitude if 'latitude' in da_orog.coords else da_orog.lat
+                            self.ax.pcolormesh(
+                                lons_o, lats_o, da_orog.values,
+                                transform=ccrs.PlateCarree(),
+                                cmap='terrain',
+                                shading='auto',
+                                vmin=0, vmax=4000,
+                                alpha=0.45,
+                                zorder=1
+                            )
+                        break
+
             # Delega il rendering del raster al LayerManagerPanel (ottenendo l'artista pcolormesh)
             artist = self.layer_panel.render_layer(self.ax, target_ds, self.current_time_idx)
 
             # Aggiunge la Colorbar legata all'artista raster
             if artist is not None:
-                var_key = self.layer_panel.get_selected_variable_key()
                 self.legend_panel.update_legend(artist, var_name)
             else:
                 self.legend_panel.clear_legend()
 
             # Overlay cartografici
-            self.ax.coastlines(resolution='10m', color='black', linewidth=0.8)
+            self.ax.coastlines(resolution='50m', color='black', linewidth=0.8)
             self.ax.add_feature(cfeature.BORDERS, linestyle='--', alpha=0.5)
 
             if self.layer_panel.var_grid.get():
@@ -289,14 +334,15 @@ class ForecastPlayerFrame(ttk.Frame):
             # Imposta il titolo con la variabile e la data/ora dello step
             self.ax.set_title(f"[{var_name.upper()}] — {time_label_str}", fontsize=10, fontweight='bold')
 
-            #BLOCCO I MARGINI
+            # BLOCCO I MARGINI
             self.fig.subplots_adjust(left=0.05, right=0.95, top=0.92, bottom=0.1)
 
         except Exception as e:
             print(f"[VORTEX PLOT ERRORE] {e}")
 
-        self.canvas.draw()
+        self.canvas.draw_idle()
         print(f"[VORTEX] Mappa renderizzata per '{var_name}' (Step {self.current_time_idx}).")
+
 
     def _menu_apri_file(self):
         """Gestisce l'apertura manuale di un file GRIB2."""
