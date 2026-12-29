@@ -235,20 +235,26 @@ class GradsHandler:
                 dataset.close()
 
     @staticmethod
-    def visualizza_in_grads(grib_path: str, lat: float = 0.0, lon: float = 0.0):
-        """Gestisce l'apertura in GrADS: standard (.ctl/.idx) per GFS, fallback NetCDF per ICON-EU se gribmap fallisce.
-        Il file GRIB2 originale non viene mai modificato o cancellato."""
+    def visualizza_in_grads(grib_path: str, lat: float = 0.0, lon: float = 0.0, model_name: str = ""):
+        """Apre in GrADS:
+        - CSV (Open-Meteo): converte in NetCDF e apre con sdfopen.
+        - NOMADS / GFS standard: apre il GRIB2 originale con .ctl / gribmap.
+        - Altri modelli (Herbie, ecc.): apre il file *_subset.grb2 se presente.
+        """
         if not os.path.exists(grib_path):
             raise FileNotFoundError(f"File non trovato: {grib_path}")
 
         working_dir = os.path.dirname(os.path.abspath(grib_path))
-        base_path = os.path.splitext(grib_path)[0]
-        ctl_path = f"{base_path}.ctl"
-        idx_path = f"{base_path}.idx"
-        nc_path = f"{base_path}.nc"
+        base_path, ext = os.path.splitext(grib_path)
 
-        # 0. Flusso diretto per CSV puntiformi (es. Open-Meteo)
-        if grib_path.lower().endswith(".csv"):
+        # Individuazione dell'eseguibile di GrADS
+        grads_exec = "grads"
+        if subprocess.call(["which", "opengrads"], stdout=subprocess.DEVNULL) == 0:
+            grads_exec = "grads"
+
+        # 1. Flusso diretto per CSV puntiformi (es. Open-Meteo) -> NetCDF
+        if ext.lower() == ".csv":
+            nc_path = f"{base_path}.nc"
             if os.path.exists(nc_path):
                 try:
                     os.remove(nc_path)
@@ -259,10 +265,6 @@ class GradsHandler:
             if not success:
                 raise RuntimeError("La creazione del NetCDF di supporto dal CSV non è riuscita.")
 
-            grads_exec = "grads"
-            if subprocess.call(["which", "opengrads"], stdout=subprocess.DEVNULL) == 0:
-                grads_exec = "grads"
-
             print(f"[GRADS HANDLER] Avvio di {grads_exec} con {os.path.basename(nc_path)}...")
             subprocess.Popen(
                 [grads_exec, "-l", "-c", f"sdfopen {os.path.basename(nc_path)}"],
@@ -270,38 +272,86 @@ class GradsHandler:
             )
             return
 
-        # Individuazione dell'eseguibile di GrADS
-        grads_exec = "grads"
-        if subprocess.call(["which", "opengrads"], stdout=subprocess.DEVNULL) == 0:
-            grads_exec = "grads"
+        # 2. Scelta del file GRIB2: originale per NOMADS, *_subset.grb2 per gli altri
+        model_upper = (model_name or "").upper()
+        is_nomads = "NOMADS" in model_upper
 
-        # 3. Tentativo di indicizzazione standard con gribmap (Funziona perfettamente per GFS)
-        print("[GRADS HANDLER] Indicizzazione GRIB2 tramite gribmap...")
-        cmd_gribmap = f"gribmap -v -i {ctl_path}"
-        res_gribmap = subprocess.run(
-            cmd_gribmap, shell=True, capture_output=True, text=True, cwd=working_dir
+        if is_nomads:
+            # Se per sbaglio è stato passato un *_subset.grb2, risale all'originale
+            if grib_path.endswith("_subset.grb2"):
+                orig_path = grib_path[:-len("_subset.grb2")] + ".grb2"
+                if os.path.exists(orig_path):
+                    grib_path = orig_path
+            print(f"[GRADS HANDLER] Modello NOMADS: uso il GRIB2 originale -> {os.path.basename(grib_path)}")
+        else:
+            # Per gli altri modelli preferisce il ritaglio *_subset.grb2 se esiste
+            if not grib_path.endswith("_subset.grb2"):
+                subset_path = f"{base_path}_subset.grb2"
+                if os.path.exists(subset_path):
+                    grib_path = subset_path
+                    print(f"[GRADS HANDLER] Uso il ritaglio subset -> {os.path.basename(grib_path)}")
+
+        base_path = os.path.splitext(grib_path)[0]
+        ctl_path = f"{base_path}.ctl"
+        idx_path = f"{base_path}.idx"
+        nc_path = f"{base_path}.nc"
+
+        # 3. Se il .ctl manca o è più vecchio del .grb2, rimuove .idx e rigenera con g2ctl (se presente)
+        ctl_needs_update = (
+            not os.path.exists(ctl_path)
+            or os.path.getmtime(grib_path) > os.path.getmtime(ctl_path)
         )
+        if ctl_needs_update:
+            if os.path.exists(idx_path):
+                try:
+                    os.remove(idx_path)
+                except OSError:
+                    pass
+            if subprocess.call(["which", "g2ctl"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+                print(f"[GRADS HANDLER] Rigenerazione {os.path.basename(ctl_path)} con g2ctl...")
+                with open(ctl_path, "w") as f_ctl:
+                    subprocess.run(
+                        ["g2ctl", grib_path],
+                        stdout=f_ctl,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        cwd=working_dir,
+                    )
 
-        gribmap_output = (res_gribmap.stdout or "") + (res_gribmap.stderr or "")
-        gribmap_failed = (res_gribmap.returncode != 0) or ("ERROR!" in gribmap_output) or ("ierr=" in gribmap_output)
+        # 4. Indicizzazione con gribmap e apertura in GrADS
+        gribmap_failed = True
+        gribmap_output = ""
+        if os.path.exists(ctl_path):
+            print(f"[GRADS HANDLER] Indicizzazione GRIB2 tramite gribmap su {os.path.basename(ctl_path)}...")
+            cmd_gribmap = f"gribmap -v -i {os.path.basename(ctl_path)}"
+            res_gribmap = subprocess.run(
+                cmd_gribmap, shell=True, capture_output=True, text=True, cwd=working_dir
+            )
+            gribmap_output = (res_gribmap.stdout or "") + (res_gribmap.stderr or "")
+            gribmap_failed = (
+                (res_gribmap.returncode != 0)
+                or ("ERROR!" in gribmap_output)
+                or ("ierr=" in gribmap_output)
+            )
 
         if not gribmap_failed:
-            # FLUSSO STANDARD (es. GFS): gribmap ha successo, apriamo con .ctl
-            print(f"[GRADS HANDLER] gribmap completato con successo. Avvio di {grads_exec} con {os.path.basename(ctl_path)}...")
+            print(f"[GRADS HANDLER] gribmap riuscito. Avvio di {grads_exec} con {os.path.basename(ctl_path)}...")
             subprocess.Popen(
                 [grads_exec, "-l", "-c", f"open {os.path.basename(ctl_path)}"],
                 cwd=working_dir
             )
         else:
-            # FLUSSO DI FALLBACK (es. ICON-EU): gribmap fallisce per template non supportati
-            print("[GRADS HANDLER] gribmap fallito (template non supportato). Creazione NetCDF di supporto...")
+            print("[GRADS HANDLER] gribmap fallito o .ctl non disponibile. Creazione NetCDF di supporto...")
+            if os.path.exists(nc_path):
+                try:
+                    os.remove(nc_path)
+                except OSError:
+                    pass
             success = GradsHandler._converti_in_netcdf(grib_path, nc_path)
-
             if not success:
                 raise RuntimeError(
                     f"gribmap è fallito e la creazione del NetCDF di supporto non è riuscita:\n{gribmap_output}"
                 )
-
             print(f"[GRADS HANDLER] Avvio di {grads_exec} con NetCDF di supporto ({os.path.basename(nc_path)})...")
             subprocess.Popen(
                 [grads_exec, "-l", "-c", f"sdfopen {os.path.basename(nc_path)}"],
