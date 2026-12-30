@@ -24,7 +24,6 @@
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox
-import cfgrib
 
 import xarray as xr
 
@@ -37,6 +36,8 @@ from .mappa_utils import aggiungi_citta_riferimento
 from .layer_manager import LayerManagerPanel
 from .time_controls import TimeControlPanel
 from .legend_panel import LegendPanel
+
+from .grib_loader import load_grib_datasets, find_dataset_for_var
 
 class ForecastPlayerFrame(ttk.Frame):
     """
@@ -126,61 +127,13 @@ class ForecastPlayerFrame(ttk.Frame):
         self.time_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=5, pady=5)
 
     def load_grib_file(self, filepath):
-        """Carica tutti i possibili livelli del GRIB2 iterando sui typeOfLevel noti."""
+        """Carica tutti i livelli compatibili del GRIB2 tramite grib_loader."""
         try:
-            print(f"[VORTEX] Scansione multi-livello GRIB2: {filepath}")
-
-            # Lista dei livelli standard presenti nei file GFS/ICON
-            level_types = [
-                'surface',
-                'heightAboveGround',
-                'isobaricInhPa',
-                'meanSea',
-                'atmosphere',
-                'isothermZero'
-            ]
-
-            self.datasets = []
+            self.datasets = load_grib_datasets(filepath)
             self._var_limits_cache = {}
-
-            for l_type in level_types:
-                try:
-                    ds = xr.open_dataset(
-                        filepath,
-                        engine='cfgrib',
-                        backend_kwargs={
-                            'filter_by_keys': {'typeOfLevel': l_type},
-                            'indexpath': '',
-                        }
-                    )
-                    if ds and len(ds.data_vars) > 0:
-                        self.datasets.append(ds)
-                        print(f"[DEBUG GRIB] Caricato typeOfLevel='{l_type}' con variabili: {list(ds.data_vars)}")
-                except Exception:
-                    # Salta i livelli non presenti in questo specifico file GRIB
-                    pass
-
-            if not self.datasets:
-                raise ValueError("Nessun dataset compatibile trovato con i filtri standard.")
-
-            print(f"[DEBUG] Totale dataset validi caricati: {len(self.datasets)}")
-
             self.layer_panel.update_variables(self.datasets)
             self.time_panel.set_max_steps(self._get_time_steps_count())
             # self.plot_current_data()
-
-        except Exception as ex:
-            print(f"[VORTEX ERRORE CRITICO] Impossibile aprire il file GRIB2: {ex}")
-            messagebox.showerror("Errore GRIB", f"Impossibile leggere il file GRIB:\n{ex}")
-            if not self.datasets:
-                raise ValueError("Nessun dataset compatibile trovato con i filtri standard.")
-
-            print(f"[DEBUG] Totale dataset validi caricati: {len(self.datasets)}")
-
-            self.layer_panel.update_variables(self.datasets)
-            self.time_panel.set_max_steps(self._get_time_steps_count())
-            self.plot_current_data()
-
         except Exception as ex:
             print(f"[VORTEX ERRORE CRITICO] Impossibile aprire il file GRIB2: {ex}")
             messagebox.showerror("Errore GRIB", f"Impossibile leggere il file GRIB:\n{ex}")
@@ -213,12 +166,7 @@ class ForecastPlayerFrame(ttk.Frame):
         if not var_name:
             return
 
-        target_ds = None
-        for ds in self.datasets:
-            if var_name in ds.data_vars:
-                target_ds = ds
-                break
-
+        target_ds = find_dataset_for_var(self.datasets, var_name)
         if target_ds is None:
             return
 
@@ -291,26 +239,25 @@ class ForecastPlayerFrame(ttk.Frame):
 
             # Layer di fondo opzionale: Orografia statica (non dipende dal time_idx)
             if self.layer_panel.var_orog.get():
-                for ds in self.datasets:
-                    if 'orog' in ds.data_vars:
-                        da_orog = ds['orog']
-                        for d in ['time', 'step', 'valid_time']:
-                            if d in da_orog.dims:
-                                da_orog = da_orog.isel({d: 0})
-                        da_orog = da_orog.squeeze()
-                        if da_orog.ndim == 2:
-                            lons_o = da_orog.longitude if 'longitude' in da_orog.coords else da_orog.lon
-                            lats_o = da_orog.latitude if 'latitude' in da_orog.coords else da_orog.lat
-                            self.ax.pcolormesh(
-                                lons_o, lats_o, da_orog.values,
-                                transform=ccrs.PlateCarree(),
-                                cmap='terrain',
-                                shading='auto',
-                                vmin=0, vmax=4000,
-                                alpha=0.45,
-                                zorder=1
-                            )
-                        break
+                ds_orog = find_dataset_for_var(self.datasets, 'orog')
+                if ds_orog is not None:
+                    da_orog = ds_orog['orog']
+                    for d in ['time', 'step', 'valid_time']:
+                        if d in da_orog.dims:
+                            da_orog = da_orog.isel({d: 0})
+                    da_orog = da_orog.squeeze()
+                    if da_orog.ndim == 2:
+                        lons_o = da_orog.longitude if 'longitude' in da_orog.coords else da_orog.lon
+                        lats_o = da_orog.latitude if 'latitude' in da_orog.coords else da_orog.lat
+                        self.ax.pcolormesh(
+                            lons_o, lats_o, da_orog.values,
+                            transform=ccrs.PlateCarree(),
+                            cmap='terrain',
+                            shading='auto',
+                            vmin=0, vmax=4000,
+                            alpha=0.45,
+                            zorder=1
+                        )
 
             # Delega il rendering del raster al LayerManagerPanel (ottenendo l'artista pcolormesh)
             artist = self.layer_panel.render_layer(self.ax, target_ds, self.current_time_idx)
