@@ -156,7 +156,16 @@ class LayerManagerPanel(ttk.LabelFrame):
             else:
                 da_slice = da
 
-            # Taglio dimensioni non spaziali in eccesso
+            # Selezione esplicita del livello isobarico (priorità a 500 hPa per GH e campi in quota)
+            if 'isobaricInhPa' in da_slice.dims:
+                livelli = da_slice['isobaricInhPa'].values
+                print(f"[DEBUG LIV] {var_name} livelli disponibili: {livelli}")
+                if 500 in livelli:
+                    da_slice = da_slice.sel(isobaricInhPa=500)
+                else:
+                    da_slice = da_slice.isel(isobaricInhPa=0)
+
+            # Taglio eventuali altre dimensioni non spaziali in eccesso
             for dim in list(da_slice.dims):
                 if dim not in ['latitude', 'lat', 'longitude', 'lon']:
                     try:
@@ -178,10 +187,20 @@ class LayerManagerPanel(ttk.LabelFrame):
                 if not hasattr(self, '_layer_limits_cache'):
                     self._layer_limits_cache = {}
 
-                # Calcolo dinamico stile GrADS dei limiti globali (se vmin/vmax sono None)
-                if var_name not in self._layer_limits_cache:
+                # Chiave cache che include il livello isobarico (così 500 e 850 non si mescolano!)
+                level_tag = "500" if ('isobaricInhPa' in da.dims and 500 in da['isobaricInhPa'].values) else "0"
+                cache_key = f"{var_name}_{level_tag}"
+
+                if cache_key not in self._layer_limits_cache:
                     try:
-                        full_vals = dataset[var_name].values
+                        da_for_limits = da
+                        if 'isobaricInhPa' in da_for_limits.dims:
+                            if 500 in da_for_limits['isobaricInhPa'].values:
+                                da_for_limits = da_for_limits.sel(isobaricInhPa=500)
+                            else:
+                                da_for_limits = da_for_limits.isel(isobaricInhPa=0)
+
+                        full_vals = da_for_limits.values
                         full_converted = cfg['convert'](full_vals)
                         valid_full = full_converted[~np.isnan(full_converted)]
 
@@ -195,9 +214,9 @@ class LayerManagerPanel(ttk.LabelFrame):
                     except Exception:
                         calc_vmin, calc_vmax = -20.0, 40.0
 
-                    self._layer_limits_cache[var_name] = (calc_vmin, calc_vmax)
+                    self._layer_limits_cache[cache_key] = (calc_vmin, calc_vmax)
 
-                cached_vmin, cached_vmax = self._layer_limits_cache[var_name]
+                cached_vmin, cached_vmax = self._layer_limits_cache[cache_key]
 
                 vmin = cfg['vmin'] if cfg['vmin'] is not None else cached_vmin
                 vmax = cfg['vmax'] if cfg['vmax'] is not None else cached_vmax
@@ -214,10 +233,7 @@ class LayerManagerPanel(ttk.LabelFrame):
                         alpha=0.7
                     )
                 elif cfg['render_type'] == 'overlay':
-                    # Usiamo contourf per avere sfumature morbide e zero quadratoni rigidi
-                    # vmin fa da soglia minima: i valori inferiori saranno trasparenti
                     levels = np.linspace(vmin, vmax, 20)
-
                     self.current_artist = ax.contourf(
                         lons, lats, values,
                         transform=ccrs.PlateCarree(),
@@ -226,17 +242,20 @@ class LayerManagerPanel(ttk.LabelFrame):
                         vmin=vmin,
                         vmax=vmax,
                         extend='max',
-                        alpha=0.65  # Trasparenza per preservare la mappa sotto
+                        alpha=0.65
                     )
                 elif cfg['render_type'] == 'contour':
-                    levels = np.linspace(vmin, vmax, 10)
+                    levels = np.linspace(vmin, vmax, 12)
                     cs = ax.contour(
                         lons, lats, values,
                         transform=ccrs.PlateCarree(),
                         cmap=cfg['cmap'],
-                        levels=levels
+                        levels=levels,
+                        vmin=vmin,
+                        vmax=vmax,
+                        linewidths=1.2
                     )
-                    ax.clabel(cs, inline=True, fontsize=8, fmt='%.1f')
+                    ax.clabel(cs, inline=True, fontsize=8, fmt='%.0f')
                     self.current_artist = cs
 
                 return self.current_artist
