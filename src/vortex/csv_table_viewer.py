@@ -435,6 +435,27 @@ class CsvTableFrame(ttk.Frame):
             if val < 1500: return "#a8d8ff", "#000000"
             if val < 2500: return "#fff34d", "#000000"
             return "#ffd43b", "#000000"
+        if kind == "precip":
+            if val <= 0: return "#ffffff", "#888888"
+            if val < 1.0: return "#d0ebff", "#000000"
+            if val < 5.0: return "#74c0fc", "#000000"
+            if val < 15.0: return "#228be6", "#ffffff"
+            return "#1864ab", "#ffffff"
+        if kind == "snow":
+            if val <= 0: return "#ffffff", "#888888"
+            if val < 1.0: return "#e7f5ff", "#000000"
+            if val < 5.0: return "#a5d8ff", "#000000"
+            return "#4dabf7", "#000000"
+        if kind == "cloud":
+            if val < 20: return "#fff9db", "#000000"
+            if val < 50: return "#e9ecef", "#000000"
+            if val < 80: return "#ced4da", "#000000"
+            return "#868e96", "#ffffff"
+        if kind == "gust":
+            if val < 25: return "#f8f9fa", "#000000"
+            if val < 45: return "#ffe066", "#000000"
+            if val < 70: return "#ffa94d", "#000000"
+            return "#ff6b6b", "#ffffff"
         return "#f8f9fa", "#000000"
 
     def _build_meteogram(self):
@@ -485,6 +506,22 @@ class CsvTableFrame(ttk.Frame):
                 f"{get_val('wind_speed_10m', i):.1f} km/h\n"
                 f"{get_val('wind_direction_10m', i):.0f}°"
             )))
+        if "wind_gusts_10m" in self.series:
+            rows_spec.append(("Wind gusts (10 m)", "gust", row_h_std, lambda i: (
+                get_val("wind_gusts_10m", i),
+                f"{get_val('wind_gusts_10m', i):.1f} km/h"
+            )))
+
+        if "precipitation" in self.series:
+            rows_spec.append(("Precipitation", "precip", row_h_std, lambda i: (get_val("precipitation", i), f"{get_val('precipitation', i):.1f} mm")))
+        if "rain" in self.series:
+            rows_spec.append(("Rain", "precip", row_h_std, lambda i: (get_val("rain", i), f"{get_val('rain', i):.1f} mm")))
+        if "showers" in self.series:
+            rows_spec.append(("Showers", "precip", row_h_std, lambda i: (get_val("showers", i), f"{get_val('showers', i):.1f} mm")))
+        if "snowfall" in self.series:
+            rows_spec.append(("Snowfall", "snow", row_h_std, lambda i: (get_val("snowfall", i), f"{get_val('snowfall', i):.1f} cm")))
+        if "cloud_cover" in self.series:
+            rows_spec.append(("Cloud cover", "cloud", row_h_std, lambda i: (get_val("cloud_cover", i), f"{get_val('cloud_cover', i):.0f} %")))
 
         # Righe onde composite
         if "swell_wave_height" in self.series:
@@ -592,28 +629,5 @@ class CsvTableFrame(ttk.Frame):
         for start_i in day_start_indices:
             x_sep = label_w + start_i * cell_w
             c.create_line(x_sep, 0, x_sep, y, fill="#222222", width=1.8)
-
-        c.configure(scrollregion=(0, 0, label_w + n * cell_w, y))
-
-        # Corpo matrice
-        y = header_h
-        for title, kind, rh, fn in rows_spec:
-            c.create_rectangle(0, y, label_w, y + rh, fill="#d0d4f7", outline="#666666")
-            c.create_text(label_w - 8, y + rh // 2, text=title, anchor="e", font=("TkDefaultFont", 8, "bold"))
-
-            for i in range(n):
-                x0 = label_w + i * cell_w
-                val, txt = fn(i)
-                if val != val:
-                    bg, fg, txt = "#ffffff", "#888888", ""
-                elif kind == "plain":
-                    bg, fg = "#f8f9fa", "#000000"
-                else:
-                    bg, fg = self._color_for_value(kind, val)
-
-                c.create_rectangle(x0, y, x0 + cell_w, y + rh, fill=bg, outline="#888888")
-                if txt:
-                    c.create_text(x0 + cell_w // 2, y + rh // 2, text=txt, fill=fg, font=("TkDefaultFont", 8), justify="center")
-            y += rh
 
         c.configure(scrollregion=(0, 0, label_w + n * cell_w, y))
