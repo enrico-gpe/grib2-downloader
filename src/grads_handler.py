@@ -274,20 +274,20 @@ class GradsHandler:
 
         # 2. Scelta del file GRIB2: originale per NOMADS, *_subset.grb2 per gli altri
         model_upper = (model_name or "").upper()
-        is_nomads = "NOMADS" in model_upper
+        prefer_original = (not model_upper) or ("NOMADS" in model_upper) or ("GFS" in model_upper)
 
-        if is_nomads:
+        if prefer_original:
             # Se per sbaglio è stato passato un *_subset.grb2, risale all'originale
             if grib_path.endswith("_subset.grb2"):
                 orig_path = grib_path[:-len("_subset.grb2")] + ".grb2"
                 if os.path.exists(orig_path):
                     grib_path = orig_path
-            print(f"[GRADS HANDLER] Modello NOMADS: uso il GRIB2 originale -> {os.path.basename(grib_path)}")
+            print(f"[GRADS HANDLER] Uso il GRIB2 originale -> {os.path.basename(grib_path)}")
         else:
-            # Per gli altri modelli preferisce il ritaglio *_subset.grb2 se esiste
+            # Per gli altri modelli usa *_subset.grb2 solo se esiste ed è almeno recente quanto l'originale
             if not grib_path.endswith("_subset.grb2"):
                 subset_path = f"{base_path}_subset.grb2"
-                if os.path.exists(subset_path):
+                if os.path.exists(subset_path) and os.path.getmtime(subset_path) >= os.path.getmtime(grib_path):
                     grib_path = subset_path
                     print(f"[GRADS HANDLER] Uso il ritaglio subset -> {os.path.basename(grib_path)}")
 
