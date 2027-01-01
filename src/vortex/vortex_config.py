@@ -1,5 +1,55 @@
 # src/vortex/vortex_config.py
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
+
+
+def _build_t2m_colormap(vmin=-30.0, vmax=45.0):
+    """Costruisce la scala termica estesa (-30°C -> +45°C) con stacco netto allo 0°C."""
+    def _norm(val):
+        return (val - vmin) / (vmax - vmin)
+
+    colors = [
+        (_norm(-30), "#2e004f"),  # viola scuro (gelo estremo)
+        (_norm(-20), "#3b0f8f"),  # indaco
+        (_norm(-10), "#0044cc"),  # blu intenso
+        (_norm(  0), "#80d4ff"),  # azzurro ghiaccio (zero termico netto)
+        (_norm(  5), "#a8f0c6"),  # verde acqua chiaro
+        (_norm( 12), "#d4f570"),  # verde-giallo
+        (_norm( 20), "#ffd147"),  # giallo-ambra
+        (_norm( 28), "#ff801a"),  # arancione
+        (_norm( 35), "#e61919"),  # rosso
+        (_norm( 40), "#990024"),  # rosso scuro / bordeaux
+        (_norm( 45), "#ff00aa"),  # magenta (caldo estremo)
+    ]
+    return LinearSegmentedColormap.from_list("meteo_t2m_ext", colors, N=256)
+
+
+T2M_VMIN = -30.0
+T2M_VMAX = 45.0
+T2M_CMAP = _build_t2m_colormap(T2M_VMIN, T2M_VMAX)
+
+
+def _build_tp_colormap(vmin=0.1, vmax=60.0):
+    """Scala precipitazioni non lineare (più contrasto tra 0.5 e 15 mm)."""
+    def _norm(val):
+        return (val - vmin) / (vmax - vmin)
+
+    colors = [
+        (_norm( 0.1), "#e6f7ff"),  # pioviggine leggerissima
+        (_norm( 1.0), "#99ddff"),  # pioggia debole
+        (_norm( 5.0), "#3399ff"),  # pioggia moderata
+        (_norm(15.0), "#0044cc"),  # pioggia forte
+        (_norm(30.0), "#7a00cc"),  # molto forte (viola)
+        (_norm(45.0), "#cc0099"),  # nubifragio (magenta)
+        (_norm(60.0), "#ff3300"),  # estremo (rosso-arancio)
+    ]
+    return LinearSegmentedColormap.from_list("meteo_tp", colors, N=256)
+
+
+TP_VMIN = 0.1
+TP_VMAX = 60.0
+TP_CMAP = _build_tp_colormap(TP_VMIN, TP_VMAX)
+
 
 VARIABLE_CONFIGS = {
     # --- RASTER CONTINUI (Sfondo termico / igrometrico) ---
@@ -8,18 +58,18 @@ VARIABLE_CONFIGS = {
         'unit': '°C',
         'render_type': 'raster',
         'convert': lambda x: x - 273.15,
-        'cmap': 'turbo',
-        'vmin': None,
-        'vmax': None
+        'cmap': T2M_CMAP,
+        'vmin': T2M_VMIN,
+        'vmax': T2M_VMAX
     },
     't': {
-        'label': 'Temperatura in quota (T) [°C]',
+        'label': 'Temperatura superficiale (TMPSFC) [°C]',
         'unit': '°C',
         'render_type': 'raster',
         'convert': lambda x: x - 273.15,
-        'cmap': 'turbo',
-        'vmin': None,
-        'vmax': None
+        'cmap': T2M_CMAP,
+        'vmin': T2M_VMIN,
+        'vmax': T2M_VMAX
     },
     'r2': {
         'label': 'Umidità Relativa 2m (RH2M) [%]',
@@ -118,22 +168,22 @@ VARIABLE_CONFIGS = {
         'vmax': 0
     },
     'tp': {
-        'label': 'Precipitazioni Totali (TP) [mm]',
+        'label': 'Precipitazioni Cumulate (TP) [mm]',
         'unit': 'mm',
         'render_type': 'overlay',
         'convert': lambda x: x * 1000.0 if np.nanmax(x) < 1.0 else x,
-        'cmap': 'Blues',
-        'vmin': 0.1,
-        'vmax': 50
+        'cmap': TP_CMAP,
+        'vmin': TP_VMIN,
+        'vmax': TP_VMAX
     },
     'apcp': {
-        'label': 'Precipitazione Totale GFS (APCP) [mm]',
+        'label': 'Precipitazioni Cumulate GFS (APCP) [mm]',
         'unit': 'mm',
         'render_type': 'overlay',
         'convert': lambda x: x,
-        'cmap': 'Blues',
-        'vmin': 0.1,
-        'vmax': 50
+        'cmap': TP_CMAP,
+        'vmin': TP_VMIN,
+        'vmax': TP_VMAX
     },
 
     # --- VENTO E RAFFICHE ---
